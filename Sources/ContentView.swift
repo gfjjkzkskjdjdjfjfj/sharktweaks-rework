@@ -115,6 +115,27 @@ struct ContentView: View {
                 Text("Probe MCM Flag/Part Variants")
             }
             .disabled(isBusy)
+
+            Button {
+                runSharkBiteProbe2(kind: 1)
+            } label: {
+                Text("Probe CFPreferences Direct Access")
+            }
+            .disabled(isBusy)
+
+            Button {
+                runSharkBiteProbe2(kind: 2)
+            } label: {
+                Text("Probe Symlink Traversal (Preferences)")
+            }
+            .disabled(isBusy)
+
+            Button {
+                runSharkBiteProbe2(kind: 3)
+            } label: {
+                Text("Probe FID Parent (LocalStorage)")
+            }
+            .disabled(isBusy)
         } header: {
             Text("SharkBite Lab")
         } footer: {
@@ -126,6 +147,27 @@ struct ContentView: View {
         isProbing = true
         DispatchQueue.global(qos: .userInitiated).async {
             let raw = mcm ? sharkbiteProbeMCMVariants() : sharkbiteProbeParentGrants()
+            let dict = (raw as? [AnyHashable: Any]) ?? [:]
+            let ok = dict["ok"] as? Bool ?? false
+            let lines = (dict["lines"] as? [String]) ?? []
+            DispatchQueue.main.async {
+                isProbing = false
+                alertTitle = ok ? "SharkBite: доступ есть" : "SharkBite: результата нет"
+                alertMessage = lines.joined(separator: "\n")
+                showAlert = true
+            }
+        }
+    }
+
+    private func runSharkBiteProbe2(kind: Int) {
+        isProbing = true
+        DispatchQueue.global(qos: .userInitiated).async {
+            let raw: Any?
+            switch kind {
+            case 1: raw = sharkbiteProbeDirectPrefs()
+            case 2: raw = sharkbiteProbeSymlink()
+            default: raw = sharkbiteProbeFIDParent()
+            }
             let dict = (raw as? [AnyHashable: Any]) ?? [:]
             let ok = dict["ok"] as? Bool ?? false
             let lines = (dict["lines"] as? [String]) ?? []

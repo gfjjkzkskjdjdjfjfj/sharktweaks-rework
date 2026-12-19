@@ -109,8 +109,10 @@ static NSString *HDGrantDirectory(NSString *dir, NSString *preferredExploit,
         if (wqErr.length) [errors addObject:wqErr];
     }
 
-    // On iOS 27.2 requesting Library/Preferences directly is refused, but a
-    // token for a parent directory (Library / mobile / var) may still cover it.
+    // On iOS 27.2 requesting Library/Preferences directly is refused. Try a
+    // symlink inside our own container and then parent-directory grants.
+    NSString *symlinkMethod = nil;
+    if (sharkbiteTrySymlinkGrant(dir, &symlinkMethod)) return symlinkMethod;
     NSString *parentMethod = nil;
     if (sharkbiteTryParentGrant(dir, &parentMethod)) return parentMethod;
 
