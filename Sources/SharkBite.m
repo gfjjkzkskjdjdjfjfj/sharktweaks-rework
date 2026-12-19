@@ -555,7 +555,7 @@ static BOOL SBSandboxWriteAllowed(NSString *path) {
 
 static BOOL SBTestDirAccess(NSString *targetDir, BOOL *outCanWrite, int *outErrno) {
     int e = 0;
-    BOOL open = SBCanOpenDir(targetDir, &e);
+    BOOL isOpen = SBCanOpenDir(targetDir, &e);
     if (outErrno) *outErrno = e;
     BOOL w = access(targetDir.fileSystemRepresentation, W_OK) == 0;
     if (!w) {
@@ -570,7 +570,7 @@ static BOOL SBTestDirAccess(NSString *targetDir, BOOL *outCanWrite, int *outErrn
         }
     }
     if (outCanWrite) *outCanWrite = w;
-    return open;
+    return isOpen;
 }
 
 static NSDictionary *SBTryOneAncestor(NSString *route, NSString *libraryDir) {
