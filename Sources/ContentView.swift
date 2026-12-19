@@ -149,7 +149,7 @@ struct ContentView: View {
         case .worseQuery:
             return "worse_query (адаптация livecontainer-worsequery). iOS 26.0–26.7.2, 27.0–27.3 beta 1."
         case .hotd0g:
-            return "hotd0g (lostfnm). iOS 15.0–27.3 RC."
+            return "hotd0g (lostfnm). iOS 15.0–27.3 RC. В LiveContainer включите «Использовать ИД пакета LiveContainer» в настройках приложения."
         }
     }
 

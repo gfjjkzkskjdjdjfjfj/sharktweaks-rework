@@ -1734,7 +1734,8 @@ static NSDictionary *ReplyShapeResolveWithReplyTimeout(NSData *bm, NSString *lab
     NSMutableDictionary *row = [NSMutableDictionary dictionaryWithDictionary:@{
         @"label": label,
         @"state": wrapper ? @"wrapper" : @"refused",
-        @"error": replyError.localizedDescription ?: @"",
+        @"error": replyError ? [NSString stringWithFormat:@"%@ %ld %@", replyError.domain,
+                                (long)replyError.code, replyError.localizedDescription ?: @""] : @"",
         @"errorChain": ErrorChain(replyError),
         @"wrapperClass": wrapper ? NSStringFromClass([wrapper class]) : @"",
         @"url": NormalizedPrivatePath(url),
