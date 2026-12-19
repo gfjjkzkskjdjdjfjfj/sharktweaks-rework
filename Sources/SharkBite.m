@@ -258,7 +258,6 @@ NSDictionary *sharkbiteProbeMCMVariants(void) {
                 [lines addObject:line];
                 SBLog(@"MCM %@", line);
             }
-            if (ident) xpc_release(ident);
             qFree(q);
         }
     }
