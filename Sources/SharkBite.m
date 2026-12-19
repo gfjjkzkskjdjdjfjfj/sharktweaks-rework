@@ -9,6 +9,7 @@
 #include <fcntl.h>
 #include <sys/stat.h>
 #include <unistd.h>
+#import <os/log.h>
 
 static void SBLog(NSString *fmt, ...) {
     va_list ap; va_start(ap, fmt);
