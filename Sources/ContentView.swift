@@ -136,6 +136,13 @@ struct ContentView: View {
                 Text("Probe FID Parent (LocalStorage)")
             }
             .disabled(isBusy)
+
+            Button {
+                runSharkBiteProbe2(kind: 4)
+            } label: {
+                Text("Probe SystemGroup Containers (worse_query)")
+            }
+            .disabled(isBusy)
         } header: {
             Text("SharkBite Lab")
         } footer: {
@@ -166,7 +173,8 @@ struct ContentView: View {
             switch kind {
             case 1: raw = sharkbiteProbeDirectPrefs()
             case 2: raw = sharkbiteProbeSymlink()
-            default: raw = sharkbiteProbeFIDParent()
+            case 3: raw = sharkbiteProbeFIDParent()
+            default: raw = sharkbiteProbeSystemGroups()
             }
             let dict = (raw as? [AnyHashable: Any]) ?? [:]
             let ok = dict["ok"] as? Bool ?? false

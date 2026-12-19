@@ -9,6 +9,7 @@
 #include <errno.h>
 #include <fcntl.h>
 #include <sys/stat.h>
+#include <dirent.h>
 #include <unistd.h>
 #import <os/log.h>
 
@@ -471,4 +472,70 @@ NSDictionary *sharkbiteProbeFIDParent(void) {
         if (open || w) return @{ @"ok": @YES, @"lines": lines };
     }
     return @{ @"ok": @NO, @"lines": lines };
+}
+
+
+// MARK: - SystemGroup containers via worse_query
+
+NSDictionary *sharkbiteProbeSystemGroups(void) {
+    NSMutableArray<NSString *> *lines = [NSMutableArray array];
+    NSString *group = SBResolvedGroup();
+    NSInteger major = NSProcessInfo.processInfo.operatingSystemVersion.majorVersion;
+    BOOL altFlags = (major == 26); // targets are not AppGroup paths; on 27 this is false
+    NSString *baseA = @"/private/var/containers/Shared/SystemGroup";
+    NSString *baseB = @"/private/var/mobile/Containers/Shared/SystemGroup";
+    NSArray<NSString *> *subpaths = @[
+        @"",
+        @"systemgroup.com.apple.mobilegestaltcache/Library/Caches",
+        @"systemgroup.com.apple.installcoordinationd/Library/InstallCoordination",
+        @"systemgroup.com.apple.configurationprofiles",
+        @"systemgroup.com.apple.configurationprofiles/Library/ConfigurationProfiles",
+        @"systemgroup.com.apple.osanalytics/DiagnosticReports",
+        @"systemgroup.com.apple.pisco.suinfo",
+        @"systemgroup.com.apple.lsd.iconscache",
+        @"systemgroup.com.apple.nsurlstoragedresources",
+        @"systemgroup.com.apple.ondemandresources",
+        @"systemgroup.com.apple.codecoveragedata",
+    ];
+    SBLog(@"SystemGroup probe start group=%@ major=%ld", group, (long)major);
+    [lines addObject:[NSString stringWithFormat:@"group: %@", group]];
+
+    int successCount = 0;
+    for (NSString *base in @[baseA, baseB]) {
+        for (NSString *sub in subpaths) {
+            NSString *target = sub.length ? [base stringByAppendingPathComponent:sub] : base;
+            int64_t handle = worse_query(target, group, altFlags, false);
+            if (handle <= 0) {
+                if (sub.length && handle != -255) {
+                    SBLog(@"SystemGroup %@ -> worse_query %lld", target, (long long)handle);
+                }
+                continue;
+            }
+            successCount++;
+            DIR *d = opendir(target.fileSystemRepresentation);
+            int entries = 0;
+            NSMutableArray<NSString *> *names = [NSMutableArray array];
+            if (d) {
+                struct dirent *e;
+                while ((e = readdir(d))) {
+                    if (!strcmp(e->d_name, ".") || !strcmp(e->d_name, "..")) continue;
+                    entries++;
+                    if (names.count < 8) [names addObject:@(e->d_name)];
+                }
+                closedir(d);
+            }
+            BOOL w = access(target.fileSystemRepresentation, W_OK) == 0;
+            NSString *line = [NSString stringWithFormat:@"OK %@ | entries=%d W=%d%@%@",
+                              target, entries, w,
+                              names.count ? @" [" : @"",
+                              names.count ? [[names componentsJoinedByString:@", "] stringByAppendingString:@"]"] : @""];
+            [lines addObject:line];
+            SBLog(@"%@", line);
+            worse_query_release(handle);
+        }
+    }
+    NSString *summary = [NSString stringWithFormat:@"done: accessible=%d", successCount];
+    [lines addObject:summary];
+    SBLog(@"SystemGroup probe %@", summary);
+    return @{ @"ok": @(successCount > 0), @"lines": lines };
 }
