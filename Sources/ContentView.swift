@@ -11,6 +11,12 @@ struct ContentView: View {
     @State private var showCarrierPicker = false
     @State private var carrierReady = false
 
+    @AppStorage("animationCoefficient") private var animationCoefficient = 1.0
+    @State private var isApplyingAnimation = false
+    @State private var showRespring = false
+
+    private var isBusy: Bool { isRunning || isApplyingAnimation }
+
     var body: some View {
         NavigationStack {
             Form {
@@ -21,7 +27,7 @@ struct ContentView: View {
                         }
                     }
                     .pickerStyle(.menu)
-                    .disabled(isRunning)
+                    .disabled(isBusy)
 
                     Button {
                         tryExploit()
@@ -33,7 +39,7 @@ struct ContentView: View {
                             Text("Try")
                         }
                     }
-                    .disabled(isRunning)
+                    .disabled(isBusy)
                 } header: {
                     Text("Sandbox Escape")
                 } footer: {
@@ -45,7 +51,7 @@ struct ContentView: View {
                         Button("Carrier Folder (On My iPhone)") {
                             showCarrierPicker = true
                         }
-                        .disabled(isRunning)
+                        .disabled(isBusy)
 
                         Text(carrierReady ? "Carrier: найден" : "Carrier: не найден — выберите папку в On My iPhone")
                             .font(.caption)
@@ -56,6 +62,8 @@ struct ContentView: View {
                         Text("На iOS 18 и 27 hotd0g нужна FileProvider-папка. Выберите любую папку в «На iPhone» (например, SharkTweaks). На iOS 27 приложение также попробует найти carrier само.")
                     }
                 }
+
+                animationSection
             }
             .navigationTitle("SharkTweaks")
             .navigationBarTitleDisplayMode(.inline)
@@ -72,11 +80,67 @@ struct ContentView: View {
             ) { result in
                 handleCarrierPick(result)
             }
+            .fullScreenCover(isPresented: $showRespring) {
+                NeoSpringView()
+            }
             .alert(alertTitle, isPresented: $showAlert) {
                 Button("OK", role: .cancel) {}
             } message: {
                 Text(alertMessage)
             }
+        }
+    }
+
+    private var animationSection: some View {
+        Section {
+            HStack {
+                Text("Coefficient")
+                Spacer()
+                Text(String(format: "%.2fx", animationCoefficient))
+                    .monospacedDigit()
+                    .foregroundColor(.secondary)
+            }
+
+            Slider(value: $animationCoefficient, in: 0.25...3.0, step: 0.05)
+                .disabled(isBusy)
+
+            Button {
+                applyAnimation(reset: false)
+            } label: {
+                HStack(spacing: 8) {
+                    if isApplyingAnimation {
+                        ProgressView()
+                    }
+                    Text("Apply Animation Speed")
+                }
+            }
+            .disabled(isBusy)
+
+            Button("Reset to 1.00x") {
+                applyAnimation(reset: true)
+            }
+            .disabled(isBusy)
+
+            Button("Respring") {
+                showRespring = true
+            }
+            .disabled(isBusy)
+        } header: {
+            Text("Animation Speed")
+        } footer: {
+            Text("UIAnimationDragCoefficient: 1.00x — по умолчанию, больше — медленнее, меньше — быстрее. Влияет на все системные анимации (открытие/закрытие приложений и т.д.). После Apply нажмите Respring; если не подействовало — перезагрузите устройство.")
+        }
+    }
+
+    private func applyAnimation(reset: Bool) {
+        isApplyingAnimation = true
+        let value = reset ? 1.0 : animationCoefficient
+        let exploit = selectedExploit
+        AnimationSpeedTool.apply(value: value, reset: reset, preferredExploit: exploit) { outcome in
+            isApplyingAnimation = false
+            alertTitle = outcome.success ? (reset ? "Сброшено" : "Применено") : "Не удалось"
+            alertMessage = outcome.message
+            showAlert = true
         }
     }
 

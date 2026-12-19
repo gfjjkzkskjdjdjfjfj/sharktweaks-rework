@@ -1819,6 +1819,9 @@ static NSDictionary *TraversalResolve(NSData *carrier, NSString *blob, NSString 
 NSDictionary *hd_photos_grant(NSString *path) {
     NSString *mediaRoot = @"/private/var/mobile/Media";
     NSString *containersRoot = @"/private/var/mobile/Containers";
+    NSString *libraryRoot = @"/private/var/mobile/Library";
+    NSString *mobileRoot = @"/private/var/mobile";
+    NSString *varRoot = @"/private/var";
     NSString *canonical = NormalizedPrivatePath([path stringByStandardizingPath]);
     NSDictionary *c = hd_connect();
     if (![c[@"ok"] boolValue])
@@ -1831,16 +1834,28 @@ NSDictionary *hd_photos_grant(NSString *path) {
         return @{ @"ok": @NO, @"stage": @"carrier",
                   @"error": carrierError ?: @"no FileProvider carrier" };
 
-    // Containers is reached by climbing one level less than Media.
+    // PhotosFileProvider sits four levels under Containers. Climbing out:
+    // 4 ups -> Containers, 5 -> /private/var/mobile, 6 -> /private/var.
     NSString *item = nil;
-    if ([canonical isEqualToString:mediaRoot] || [canonical hasPrefix:[mediaRoot stringByAppendingString:@"/"]]) {
+    if ([canonical isEqualToString:mobileRoot]) {
+        item = @"../../../../..";
+    } else if ([canonical isEqualToString:mediaRoot] || [canonical hasPrefix:[mediaRoot stringByAppendingString:@"/"]]) {
         item = @"../../../../../Media";
         if (canonical.length > mediaRoot.length)
             item = [item stringByAppendingString:[canonical substringFromIndex:mediaRoot.length]];
+    } else if ([canonical isEqualToString:libraryRoot] || [canonical hasPrefix:[libraryRoot stringByAppendingString:@"/"]]) {
+        item = @"../../../../../Library";
+        if (canonical.length > libraryRoot.length)
+            item = [item stringByAppendingString:[canonical substringFromIndex:libraryRoot.length]];
+    } else if ([canonical isEqualToString:containersRoot]) {
+        item = @"../../../..";
     } else if ([canonical hasPrefix:[containersRoot stringByAppendingString:@"/"]]) {
         item = [@"../../../../" stringByAppendingString:[canonical substringFromIndex:containersRoot.length + 1]];
+    } else if ([canonical isEqualToString:varRoot] || [canonical hasPrefix:[varRoot stringByAppendingString:@"/"]]) {
+        // Generic data-volume path (e.g. /private/var/Managed Preferences/mobile).
+        item = [@"../../../../../.." stringByAppendingString:[canonical substringFromIndex:varRoot.length]];
     } else {
-        return @{ @"ok": @NO, @"error": @"path must be under /private/var/mobile/Media or /private/var/mobile/Containers" };
+        return @{ @"ok": @NO, @"error": @"path must be under /private/var" };
     }
 
     NSMutableDictionary *result = [TraversalResolve(carrier, blob, item, canonical) mutableCopy];
