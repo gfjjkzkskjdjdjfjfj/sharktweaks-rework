@@ -1,0 +1,59 @@
+name: Build Signed iOS IPA
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [ "main" ]
+
+jobs:
+  build:
+    runs-on: macos-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Install XcodeGen
+        run: brew install xcodegen
+
+      - name: Generate Xcode project
+        run: xcodegen generate
+
+      - name: Build without signing
+        run: |
+          xcodebuild \
+            -project SharkTweaksRework.xcodeproj \
+            -scheme SharkTweaksRework \
+            -sdk iphoneos \
+            -configuration Debug \
+            -derivedDataPath "$RUNNER_TEMP/DerivedData" \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            build
+
+      - name: Ad-Hoc Sign with Entitlements
+        run: |
+          APP_PATH=$(find "$RUNNER_TEMP/DerivedData/Build/Products/Debug-iphoneos" -name "*.app" -maxdepth 1 | head -n 1)
+          echo "App found at: $APP_PATH"
+
+          ENTITLEMENTS_PATH="Sources/SharkTweaksRework.entitlements"
+
+          cp "$ENTITLEMENTS_PATH" "$APP_PATH/archived-expanded-entitlements.xcent"
+          codesign --force --sign - --entitlements "$ENTITLEMENTS_PATH" --timestamp=none "$APP_PATH"
+
+          echo "Verifying entitlements:"
+          codesign -d --entitlements - "$APP_PATH"
+
+      - name: Package .ipa
+        run: |
+          APP_PATH=$(find "$RUNNER_TEMP/DerivedData/Build/Products/Debug-iphoneos" -name "*.app" -maxdepth 1 | head -n 1)
+
+          mkdir -p "$RUNNER_TEMP/Payload"
+          cp -R "$APP_PATH" "$RUNNER_TEMP/Payload/"
+          cd "$RUNNER_TEMP"
+          zip -qry SharkTweaksRework.ipa Payload
+
+      - name: Upload IPA
+        uses: actions/upload-artifact@v4
+        with:
+          name: SharkTweaksRework-IPA
+          path: ${{ runner.temp }}/SharkTweaksRework.ipa
