@@ -77,12 +77,26 @@ static NSString *HDGrantDirectory(NSString *dir, NSString *preferredExploit,
         NSDictionary *p = hd_photos_grant(dir) ?: @{};
         if ([p[@"ok"] boolValue]) return @"hotd0g/photos";
         NSString *perr = p[@"error"] ?: p[@"detail"] ?: p[@"state"] ?: @"photos grant failed";
+        NSDictionary *pc = [p[@"connect"] isKindOfClass:NSDictionary.class] ? p[@"connect"] : nil;
+        if (pc) {
+            NSString *detail = pc[@"detail"] ?: @"";
+            NSString *problem = pc[@"identityProblem"] ?: @"";
+            if (detail.length) perr = [perr stringByAppendingFormat:@" (%@)", detail];
+            if (problem.length) perr = [perr stringByAppendingFormat:@" identity: %@", problem];
+        }
         [errors addObject:[@"hotd0g/photos: " stringByAppendingString:perr]];
     } else {
         // hotd0g photos first (fast, no inode sweep)
         NSDictionary *p = hd_photos_grant(dir) ?: @{};
         if ([p[@"ok"] boolValue]) return @"hotd0g/photos";
         NSString *perr = p[@"error"] ?: p[@"detail"] ?: p[@"state"] ?: @"photos grant failed";
+        NSDictionary *pc = [p[@"connect"] isKindOfClass:NSDictionary.class] ? p[@"connect"] : nil;
+        if (pc) {
+            NSString *detail = pc[@"detail"] ?: @"";
+            NSString *problem = pc[@"identityProblem"] ?: @"";
+            if (detail.length) perr = [perr stringByAppendingFormat:@" (%@)", detail];
+            if (problem.length) perr = [perr stringByAppendingFormat:@" identity: %@", problem];
+        }
         [errors addObject:[@"hotd0g/photos: " stringByAppendingString:perr]];
 
         NSString *wqErr = nil;
