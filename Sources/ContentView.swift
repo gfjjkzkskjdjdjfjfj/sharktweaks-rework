@@ -1,4 +1,5 @@
 import SwiftUI
+import UniformTypeIdentifiers
 
 struct ContentView: View {
     @State private var selectedExploit: Exploit = .worseQuery
@@ -7,10 +8,8 @@ struct ContentView: View {
     @State private var alertTitle = ""
     @State private var alertMessage = ""
 
-    private var iosVersion: String {
-        let v = ProcessInfo.processInfo.operatingSystemVersion
-        return "\(v.majorVersion).\(v.minorVersion).\(v.patchVersion)"
-    }
+    @State private var showCarrierPicker = false
+    @State private var carrierReady = false
 
     var body: some View {
         NavigationStack {
@@ -40,9 +39,39 @@ struct ContentView: View {
                 } footer: {
                     Text(footerText)
                 }
+
+                if selectedExploit == .hotd0g {
+                    Section {
+                        Button("Carrier Folder (On My iPhone)") {
+                            showCarrierPicker = true
+                        }
+                        .disabled(isRunning)
+
+                        Text(carrierReady ? "Carrier: найден" : "Carrier: не найден — выберите папку в On My iPhone")
+                            .font(.caption)
+                            .foregroundColor(.secondary)
+                    } header: {
+                        Text("hotd0g Carrier (iOS 18/27)")
+                    } footer: {
+                        Text("На iOS 18 и 27 hotd0g нужна FileProvider-папка. Выберите любую папку в «На iPhone» (например, SharkTweaks). На iOS 27 приложение также попробует найти carrier само.")
+                    }
+                }
             }
             .navigationTitle("SharkTweaks")
             .navigationBarTitleDisplayMode(.inline)
+            .onAppear {
+                carrierReady = hd_has_carrier()
+            }
+            .onChange(of: selectedExploit) { _, _ in
+                carrierReady = hd_has_carrier()
+            }
+            .fileImporter(
+                isPresented: $showCarrierPicker,
+                allowedContentTypes: [.folder],
+                allowsMultipleSelection: false
+            ) { result in
+                handleCarrierPick(result)
+            }
             .alert(alertTitle, isPresented: $showAlert) {
                 Button("OK", role: .cancel) {}
             } message: {
@@ -65,8 +94,28 @@ struct ContentView: View {
         let exploit = selectedExploit
         ExploitRunner.run(exploit) { result in
             isRunning = false
+            carrierReady = hd_has_carrier()
             alertTitle = result.success ? "Удалось" : "Не удалось"
             alertMessage = result.message
+            showAlert = true
+        }
+    }
+
+    private func handleCarrierPick(_ result: Result<[URL], Error>) {
+        switch result {
+        case .success(let urls):
+            guard let url = urls.first else { return }
+            let dict = (hd_set_carrier_url(url) as? [AnyHashable: Any]) ?? [:]
+            let ok = dict["ok"] as? Bool ?? false
+            carrierReady = hd_has_carrier()
+            alertTitle = ok ? "Carrier сохранён" : "Carrier не сохранён"
+            alertMessage = ok
+                ? "Папка выбрана. Теперь нажмите Try."
+                : (dict["error"] as? String ?? "Не удалось получить FileProvider-идентификатор папки.")
+            showAlert = true
+        case .failure(let error):
+            alertTitle = "Carrier не выбран"
+            alertMessage = error.localizedDescription
             showAlert = true
         }
     }

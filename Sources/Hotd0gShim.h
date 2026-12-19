@@ -33,6 +33,10 @@ void hd_set_logger(void (^log)(NSString *line));
 NSDictionary *hd_connect(void);
 NSDictionary *hd_grant(NSString *path);         // the bug: resolve a caller bookmark -> scope
 
+// Carrier folder ("On My iPhone" FileProvider bookmark) used on iOS 18/27.
+NSDictionary *hd_set_carrier_url(NSURL *url);   // { ok, error?, bookmarkBytes? }
+BOOL hd_has_carrier(void);
+
 NSDictionary *hd_status(NSString *path);
 NSDictionary *hd_list(NSString *path);
 NSDictionary *hd_read(NSString *path, unsigned long long offset, unsigned long long maxBytes);
