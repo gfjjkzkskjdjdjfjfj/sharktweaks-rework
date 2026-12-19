@@ -108,12 +108,9 @@ static NSString *HDGrantDirectory(NSString *dir, NSString *preferredExploit,
         if (wqErr.length) [errors addObject:wqErr];
     }
 
-    // Last resort: hotd0g LocalStorage fid=<inode> (slower: one-time inode sweep)
-    NSDictionary *f = hd_fid_grant(dir) ?: @{};
-    if ([f[@"ok"] boolValue]) return @"hotd0g/fid";
-    NSString *ferr = f[@"error"] ?: f[@"detail"] ?: f[@"stage"] ?: @"fid grant failed";
-    [errors addObject:[@"hotd0g/fid: " stringByAppendingString:ferr]];
-
+    // LocalStorage fid fallback is skipped here on purpose: on iOS 27.2 Apple
+    // refuses Library/Preferences on both hotd0g routes, and the inode sweep
+    // takes ~10 s before failing. The profile fallback handles that case.
     if (outError) *outError = [errors componentsJoinedByString:@"; "];
     return nil;
 }

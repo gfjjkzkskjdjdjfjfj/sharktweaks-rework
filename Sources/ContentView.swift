@@ -14,6 +14,7 @@ struct ContentView: View {
     @AppStorage("animationCoefficient") private var animationCoefficient = 1.0
     @State private var isApplyingAnimation = false
     @State private var showRespring = false
+    @State private var profileURL: URL?
 
     private var isBusy: Bool { isRunning || isApplyingAnimation }
 
@@ -69,6 +70,7 @@ struct ContentView: View {
             .navigationBarTitleDisplayMode(.inline)
             .onAppear {
                 carrierReady = hd_has_carrier()
+                profileURL = AnimationSpeedTool.currentProfileURL()
             }
             .onChange(of: selectedExploit) { _, _ in
                 carrierReady = hd_has_carrier()
@@ -125,10 +127,19 @@ struct ContentView: View {
                 showRespring = true
             }
             .disabled(isBusy)
+
+            if let profileURL = profileURL {
+                ShareLink(item: profileURL) {
+                    Label("Поделиться профилем (\(profileURL.lastPathComponent))", systemImage: "square.and.arrow.up")
+                }
+                Text("Профиль также лежит в Файлы → На iPhone → SharkTweaks → \(profileURL.lastPathComponent)")
+                    .font(.caption)
+                    .foregroundColor(.secondary)
+            }
         } header: {
             Text("Animation Speed")
         } footer: {
-            Text("UIAnimationDragCoefficient: 1.00x — по умолчанию, больше — медленнее, меньше — быстрее. Влияет на все системные анимации (открытие/закрытие приложений и т.д.). После Apply нажмите Respring; если не подействовало — перезагрузите устройство.")
+            Text("UIAnimationDragCoefficient: 1.00x — по умолчанию, больше — медленнее, меньше — быстрее. Влияет на все системные анимации (открытие/закрытие приложений и т.д.). На iOS 27.2 Apple закрыла Library/Preferences для hotd0g, поэтому приложение создаёт профиль конфигурации: установите его через Файлы → SharkTweaksAnimation.mobileconfig → Настройки → Профиль загружен → Установить, затем Respring/перезагрузка.")
         }
     }
 
@@ -138,7 +149,16 @@ struct ContentView: View {
         let exploit = selectedExploit
         AnimationSpeedTool.apply(value: value, reset: reset, preferredExploit: exploit) { outcome in
             isApplyingAnimation = false
-            alertTitle = outcome.success ? (reset ? "Сброшено" : "Применено") : "Не удалось"
+            if let url = outcome.profileURL {
+                profileURL = url
+            }
+            if outcome.success {
+                alertTitle = reset ? "Сброшено" : "Применено"
+            } else if outcome.needsProfile {
+                alertTitle = reset ? "Сброс через профиль" : "Установите профиль"
+            } else {
+                alertTitle = "Не удалось"
+            }
             alertMessage = outcome.message
             showAlert = true
         }

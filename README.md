@@ -11,7 +11,7 @@ SharkTweaks переписан с нуля: выбор sandbox-escape уязви
 
 - **Sandbox Escape**: picker `worse_query` / `hotd0g`, кнопка **Try** и alert с результатом.
 - **hotd0g Carrier**: автопоиск FileProvider-папки и ручной выбор папки в «На iPhone» (нужно на iOS 18/27).
-- **Animation Speed**: множитель `UIAnimationDragCoefficient` (0.25x–3.0x; >1 медленнее) в `com.apple.UIKit.plist` с бэкапом, сбросом и кнопкой **Respring** (NeoSpring).
+- **Animation Speed**: множитель `UIAnimationDragCoefficient` (0.25x–3.0x; >1 медленнее) в `com.apple.UIKit.plist` с бэкапом, сбросом и кнопкой **Respring** (NeoSpring). На iOS 27.2 прямая запись в `Library/Preferences` закрыта Apple, поэтому приложение автоматически готовит профиль `SharkTweaksAnimation.mobileconfig` (managed preferences payload) для установки через Файлы → Настройки.
 
 ## Использование
 
