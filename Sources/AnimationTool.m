@@ -1,6 +1,7 @@
 #import "AnimationTool.h"
 #import "worse_query.h"
 #import "Hotd0gShim.h"
+#import "SharkBite.h"
 
 #import <Foundation/Foundation.h>
 #include <math.h>
@@ -107,6 +108,11 @@ static NSString *HDGrantDirectory(NSString *dir, NSString *preferredExploit,
         }
         if (wqErr.length) [errors addObject:wqErr];
     }
+
+    // On iOS 27.2 requesting Library/Preferences directly is refused, but a
+    // token for a parent directory (Library / mobile / var) may still cover it.
+    NSString *parentMethod = nil;
+    if (sharkbiteTryParentGrant(dir, &parentMethod)) return parentMethod;
 
     // LocalStorage fid fallback is skipped here on purpose: on iOS 27.2 Apple
     // refuses Library/Preferences on both hotd0g routes, and the inode sweep

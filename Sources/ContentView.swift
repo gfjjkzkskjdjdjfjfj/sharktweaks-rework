@@ -15,8 +15,9 @@ struct ContentView: View {
     @State private var isApplyingAnimation = false
     @State private var showRespring = false
     @State private var profileURL: URL?
+    @State private var isProbing = false
 
-    private var isBusy: Bool { isRunning || isApplyingAnimation }
+    private var isBusy: Bool { isRunning || isApplyingAnimation || isProbing }
 
     var body: some View {
         NavigationStack {
@@ -65,6 +66,8 @@ struct ContentView: View {
                 }
 
                 animationSection
+
+                sharkBiteSection
             }
             .navigationTitle("SharkTweaks")
             .navigationBarTitleDisplayMode(.inline)
@@ -89,6 +92,48 @@ struct ContentView: View {
                 Button("OK", role: .cancel) {}
             } message: {
                 Text(alertMessage)
+            }
+        }
+    }
+
+
+    private var sharkBiteSection: some View {
+        Section {
+            Button {
+                runSharkBiteProbe(mcm: false)
+            } label: {
+                HStack(spacing: 8) {
+                    if isProbing { ProgressView() }
+                    Text("Probe Parent Grants (Library → Preferences)")
+                }
+            }
+            .disabled(isBusy)
+
+            Button {
+                runSharkBiteProbe(mcm: true)
+            } label: {
+                Text("Probe MCM Flag/Part Variants")
+            }
+            .disabled(isBusy)
+        } header: {
+            Text("SharkBite Lab")
+        } footer: {
+            Text("Исследовательские пробы: можно ли получить доступ к Library/Preferences через токен родительской папки или другие комбинации flags/part у MCM class-7. Результаты также пишутся в syslog с тегом [SharkBite].")
+        }
+    }
+
+    private func runSharkBiteProbe(mcm: Bool) {
+        isProbing = true
+        DispatchQueue.global(qos: .userInitiated).async {
+            let raw = mcm ? sharkbiteProbeMCMVariants() : sharkbiteProbeParentGrants()
+            let dict = (raw as? [AnyHashable: Any]) ?? [:]
+            let ok = dict["ok"] as? Bool ?? false
+            let lines = (dict["lines"] as? [String]) ?? []
+            DispatchQueue.main.async {
+                isProbing = false
+                alertTitle = ok ? "SharkBite: доступ есть" : "SharkBite: результата нет"
+                alertMessage = lines.joined(separator: "\n")
+                showAlert = true
             }
         }
     }
