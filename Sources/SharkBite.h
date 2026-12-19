@@ -10,6 +10,8 @@ NSDictionary *sharkbiteProbeDirectPrefs(void);
 NSDictionary *sharkbiteProbeSymlink(void);
 NSDictionary *sharkbiteProbeFIDParent(void);
 NSDictionary *sharkbiteProbeSystemGroups(void);
+NSDictionary *sharkbiteProbeLibraryAncestor(void);
+BOOL sharkbiteTryLibraryAncestorGrant(NSString *targetDir, NSString **outMethod);
 
 /// Tries to reach targetDir by granting one of its parent directories with
 /// hotd0g Photos traversal (in case the directory token covers descendants).
