@@ -100,7 +100,7 @@ struct LiquidGlassView: View {
                     Button("Повторить") {
                         Task { await model.load() }
                     }
-                    .disabled(model.busy)
+                    .disabled(model.busy || xStore.busy)
                 }
             } else {
                 Label("Доступ к .GlobalPreferences: чтение и запись OK", systemImage: "checkmark.circle.fill")
@@ -228,14 +228,14 @@ struct LiquidGlassView: View {
             } label: {
                 Label("Применить", systemImage: "checkmark.circle")
             }
-            .disabled(!model.ready || model.busy || !model.isDirty)
+            .disabled(!model.ready || model.busy || xStore.busy || !model.isDirty)
 
             Button(role: .destructive) {
                 confirmRestore = true
             } label: {
                 Label("Восстановить оригиналы", systemImage: "arrow.uturn.backward")
             }
-            .disabled(!model.ready || model.busy || !model.hasBackup)
+            .disabled(!model.ready || model.busy || xStore.busy || !model.hasBackup)
         } header: {
             Text("Применение")
         } footer: {
@@ -318,6 +318,7 @@ final class LiquidGlassModel: ObservableObject {
         let changes = buildChanges()
         guard !changes.isEmpty else { return }
         let desired = state
+        let anyOff = changes.keys.contains { !(desired[$0] ?? false) }
         busy = true
         busyTitle = "Запись .GlobalPreferences…"
         let box: (outcome: GlassApplyOutcome?, error: Error?, logs: [String]) = await Task.detached(priority: .userInitiated) {
@@ -331,13 +332,13 @@ final class LiquidGlassModel: ObservableObject {
         }.value
         busy = false
         busyTitle = ""
-        if let outcome = box.outcome {
+        if box.outcome != nil {
             for key in changes.keys {
                 baseline[key] = desired[key] ?? false
             }
             hasBackup = LiquidGlassPrefs.hasBackup
             var message: String
-            if outcome.anyOff {
+            if anyOff {
                 message = "Опции выключены и проверены на диске. Полностью перезагрузи устройство сейчас — не делай Respring и не жди, иначе iOS может вернуть старые значения."
             } else {
                 message = "Сохранено в .GlobalPreferences и проверено на диске. Подожди 1–2 минуты, затем полностью перезагрузи устройство (не Respring), чтобы применить изменения."

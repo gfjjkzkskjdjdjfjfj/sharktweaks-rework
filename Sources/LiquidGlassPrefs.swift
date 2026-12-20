@@ -88,7 +88,6 @@ enum GlassChange {
 
 struct GlassApplyOutcome {
     let wrote: Int
-    let anyOff: Bool
 }
 
 struct LiquidGlassSnapshot {
@@ -315,7 +314,7 @@ enum LiquidGlassPrefs {
     private static func writeChanges(_ changes: [String: GlassChange],
                                      captureOriginals: Bool,
                                      log: (String) -> Void) throws -> GlassApplyOutcome {
-        guard !changes.isEmpty else { return GlassApplyOutcome(wrote: 0, anyOff: false) }
+        guard !changes.isEmpty else { return GlassApplyOutcome(wrote: 0) }
         try LiquidGlassAccess.prepare()
         var dict = try readDictionary()
 
@@ -323,15 +322,12 @@ enum LiquidGlassPrefs {
             try saveSnapshot(keys: Array(changes.keys), current: dict)
         }
 
-        var anyOff = false
         for (key, change) in changes {
             switch change {
             case .set(let value):
                 dict[key] = value
-                if let boolValue = value as? Bool, !boolValue { anyOff = true }
             case .remove:
                 dict.removeValue(forKey: key)
-                anyOff = true
             }
         }
 
@@ -350,7 +346,7 @@ enum LiquidGlassPrefs {
         }
 
         log("wrote \(changes.count) key(s) directly to .GlobalPreferences.plist (reboot required)")
-        return GlassApplyOutcome(wrote: changes.count, anyOff: anyOff)
+        return GlassApplyOutcome(wrote: changes.count)
     }
 
     static func apply(changes: [String: GlassChange],
