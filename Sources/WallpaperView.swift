@@ -464,12 +464,9 @@ struct WallpaperView: View {
                         title: "Готово",
                         message: "Применено дескрипторов: \(report.written)."
                             + (logs.isEmpty ? "" : "\n\n" + logs.suffix(4).joined(separator: "\n"))
-                            + "\n\nСейчас откроется PosterBoard. Если он не открылся — нажми кнопку «Открыть PosterBoard». После открытия закрой его из свитчера приложений, чтобы обои появились в списке.",
+                            + "\n\nНажми «Открыть PosterBoard» или открой его вручную. После открытия закрой его из свитчера приложений, чтобы обои появились в списке.",
                         offersOpen: true
                     )
-                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.8) {
-                        _ = hd_open_app("com.apple.PosterBoard")
-                    }
                 case .failure(let error):
                     feedback = WallpaperFeedback(
                         title: "Ошибка",
