@@ -59,8 +59,8 @@ struct TendiesItem: Identifiable, Decodable, Hashable {
     let preview: String
     let authors: String?
     let contest: String?
-    var base: String
-    var source: String
+    var base: String = ""
+    var source: String = "Custom"
 
     enum CodingKeys: String, CodingKey {
         case jsonID = "id", name, description, url, preview, authors, contest
