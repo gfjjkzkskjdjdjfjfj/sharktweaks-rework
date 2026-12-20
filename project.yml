@@ -3,6 +3,10 @@ options:
   bundleIdPrefix: io.kitik
   deploymentTarget:
     iOS: "18.0"
+packages:
+  ZIPFoundation:
+    url: https://github.com/weichsel/ZIPFoundation.git
+    from: 0.9.21
 settings:
   base:
     CODE_SIGNING_ALLOWED: NO
@@ -11,6 +15,8 @@ settings:
 targets:
   SharkTweaksRework:
     type: application
+    dependencies:
+      - package: ZIPFoundation
     platform: iOS
     deploymentTarget: "18.0"
     sources:

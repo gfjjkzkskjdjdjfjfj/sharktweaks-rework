@@ -64,6 +64,18 @@ struct ContentView: View {
                     }
                 }
 
+                Section {
+                    NavigationLink {
+                        PasscodeThemeView()
+                    } label: {
+                        Label("Passcode Changer", systemImage: "lock.rotation")
+                    }
+                } header: {
+                    Text("Tweaks")
+                } footer: {
+                    Text("Замена изображений клавиш 0–9 на экране ввода пароля (TelephonyUI).")
+                }
+
                 animationSection
             }
             .navigationTitle("SharkTweaks")
