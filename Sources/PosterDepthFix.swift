@@ -54,13 +54,18 @@ enum PosterDepthFix {
     }
 
     private static func fixWallpaper(_ plistURL: URL) throws -> Int {
+        // Collection packs (.wallpaperCollection) contain their own
+        // Wallpaper.plist whose layer keys are paths relative to the
+        // collection root (e.g. "Wallpapers/<name>.wallpaper/Clownfish-…ca").
+        // Only real .wallpaper bundles should be rewritten.
+        let bundle = plistURL.deletingLastPathComponent()
+        guard bundle.pathExtension.lowercased() == "wallpaper" else { return 0 }
         let fm = FileManager.default
         let data = try Data(contentsOf: plistURL)
         var format = PropertyListSerialization.PropertyListFormat.binary
         guard let root = try PropertyListSerialization.propertyList(from: data, options: [.mutableContainersAndLeaves], format: &format) as? NSMutableDictionary else {
             throw FixError.invalidPlist(plistURL)
         }
-        let bundle = plistURL.deletingLastPathComponent()
         var moves: [(URL, URL)] = []
         let count = try walk(root["assets"], bundle: bundle, moves: &moves)
         guard count > 0 else { return 0 }

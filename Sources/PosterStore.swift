@@ -177,8 +177,14 @@ enum PosterStore {
 
             // Old .tendies packs need the Clownfish depth-layer fix before
             // PosterBoard will accept them on iOS 26/27 (same fix as Swiss Knife).
-            let fixedLayers = try PosterDepthFix.apply(to: unzipDir)
-            if fixedLayers > 0 { log("fixed \(fixedLayers) depth layer(s)") }
+            // Like Swiss Knife, a depth-fix failure is non-fatal so unusual
+            // collection packs can still be installed unchanged.
+            do {
+                let fixedLayers = try PosterDepthFix.apply(to: unzipDir)
+                if fixedLayers > 0 { log("fixed \(fixedLayers) depth layer(s)") }
+            } catch {
+                log("depth fix skipped: \(error.localizedDescription)")
+            }
 
             let descriptors = try findDescriptors(in: unzipDir)
             guard !descriptors.isEmpty else { throw PosterError.noDescriptors(url) }

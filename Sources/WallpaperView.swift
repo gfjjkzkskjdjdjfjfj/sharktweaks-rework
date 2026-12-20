@@ -468,6 +468,7 @@ struct WallpaperView: View {
                         offersOpen: true
                     )
                 case .failure(let error):
+                    installed = PosterStore.installedWallpapers()
                     feedback = WallpaperFeedback(
                         title: "Ошибка",
                         message: error.localizedDescription + (logs.isEmpty ? "" : "\n\n" + logs.suffix(4).joined(separator: "\n"))
