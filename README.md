@@ -11,7 +11,7 @@ SharkTweaks переписан с нуля: выбор sandbox-escape уязви
 
 - **Sandbox Escape**: picker `worse_query` / `hotd0g`, кнопка **Try** и alert с результатом.
 - **hotd0g Carrier**: автопоиск FileProvider-папки и ручной выбор папки в «На iPhone» (нужно на iOS 18/27).
-- **Passcode Changer** (портирован из Samae, GPLv3): предпросмотр экрана ввода пароля, импорт `.zip`/`.passthm`, выбор PNG/картинки из Фото для каждой цифры 0–9, экспорт в `.passthm`, масштаб, применение к `TelephonyUI-*` через hotd0g, бэкап оригиналов и восстановление.
+- **Passcode Changer** (портирован из Samae, GPLv3): предпросмотр клавиатуры 3×4 в стиле Swiss Knife, импорт `.zip`/`.passthm`, выбор PNG/картинки из Фото для каждой цифры 0–9, генератор цифр 0–9 из `.ttf/.otf` в прозрачные PNG 150×150, экспорт в `.passthm`, масштаб, применение к `TelephonyUI-*` через hotd0g, бэкап оригиналов и восстановление.
 
 ## Использование
 

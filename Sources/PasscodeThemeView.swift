@@ -39,6 +39,12 @@ struct PasscodeThemeView: View {
     @State private var lastResult = ""
     @State private var exportURL: URL?
 
+    @State private var showFontImporter = false
+    @State private var loadedFontPostScript: String?
+    @State private var fontDisplayName = ""
+    @AppStorage("passcodeFontSize") private var fontSize = 115.0
+    @AppStorage("passcodeGlyphWhite") private var glyphWhite = true
+
     private var canApply: Bool {
         digits.count == 10 && (snapshot?.canApply ?? false)
             && !checkInProgress && checkError == nil && !busy
@@ -60,6 +66,7 @@ struct PasscodeThemeView: View {
             previewSection
             systemSection
             importSection
+            fontSection
             if !digits.isEmpty { keysSection; zoomSection }
             applySection
             if !lastResult.isEmpty { resultSection }
@@ -81,6 +88,9 @@ struct PasscodeThemeView: View {
         }
         .fileImporter(isPresented: $showKeyImporter, allowedContentTypes: [.png], allowsMultipleSelection: false) { result in
             handleKeyImport(result)
+        }
+        .fileImporter(isPresented: $showFontImporter, allowedContentTypes: [.item], allowsMultipleSelection: false) { result in
+            handleFontImport(result)
         }
         .photosPicker(isPresented: $photoPickerPresented, selection: $photoItem, matching: .images)
         .onChange(of: photoItem) { _, item in
@@ -169,13 +179,13 @@ struct PasscodeThemeView: View {
 
     private var previewSection: some View {
         Section {
-            PasscodeLockPreview(images: digits, zoom: CGFloat(zoom))
+            SwissKnifeKeypadPreview(images: digits, zoom: CGFloat(zoom))
                 .frame(maxWidth: .infinity)
-                .padding(.vertical, 4)
+                .padding(.vertical, 6)
         } header: {
             Text("Предпросмотр")
         } footer: {
-            Text("Приблизительный вид экрана ввода пароля: выбранные картинки подставляются на место цифр с учётом масштаба. На реальном экране блокировки будут твои обои и размытие.")
+            Text("Компактная сетка клавиатуры 3×4 в стиле Swiss Knife: выбранные PNG-цифры показываются в кружках с учётом масштаба. Ноль — по центру нижнего ряда.")
         }
     }
 
@@ -236,6 +246,51 @@ struct PasscodeThemeView: View {
             Text("Тема")
         } footer: {
             Text("Архив должен содержать по одному изображению для каждой цифры 0–9 (например 0.png … 9.png или en-0-….png). Можно не импортировать архив, а назначить по одной PNG-картинке на каждую цифру ниже.")
+        }
+    }
+
+    private var fontSection: some View {
+        Section {
+            Button {
+                showFontImporter = true
+            } label: {
+                Label("Загрузить шрифт (.ttf / .otf)", systemImage: "textformat")
+            }
+            if !fontDisplayName.isEmpty {
+                HStack {
+                    Text("Шрифт")
+                    Spacer()
+                    Text(fontDisplayName)
+                        .foregroundColor(.secondary)
+                        .lineLimit(1)
+                }
+                .font(.footnote)
+            }
+            HStack {
+                Text("Размер цифр")
+                Spacer()
+                Text("\(Int(fontSize)) px")
+                    .foregroundColor(.secondary)
+                    .monospacedDigit()
+            }
+            Slider(value: $fontSize, in: 50...145, step: 1)
+            Picker("Цвет цифр", selection: $glyphWhite) {
+                Text("Белый").tag(true)
+                Text("Чёрный").tag(false)
+            }
+            .pickerStyle(.segmented)
+            Button {
+                if let ps = loadedFontPostScript {
+                    generateDigitsFromFont(postScript: ps)
+                }
+            } label: {
+                Label("Сгенерировать цифры 0–9", systemImage: "wand.and.stars")
+            }
+            .disabled(loadedFontPostScript == nil || busy)
+        } header: {
+            Text("Генератор из шрифта")
+        } footer: {
+            Text("Из .ttf/.otf создаются прозрачные PNG 150×150 с цифрами 0–9 по центру (размер шрифта по умолчанию 115 px). После генерации их можно поправить по одной цифре, применить сразу или сохранить в .passthm.")
         }
     }
 
@@ -322,7 +377,7 @@ struct PasscodeThemeView: View {
             Button {
                 confirmApply = true
             } label: {
-                Label("Применить сразу", systemImage: "checkmark.circle")
+                Label("Применить", systemImage: "checkmark.circle")
             }
             .disabled(!canApply)
 
@@ -357,7 +412,7 @@ struct PasscodeThemeView: View {
         } header: {
             Text("Действия")
         } footer: {
-            Text("«Применить сразу» заменит файлы TelephonyUI (оригиналы сохраняются в бэкап). «Конвертировать в .passthm» создаст архив с 0.png…9.png в Documents приложения — его можно установить/импортировать позже или поделиться. После применения нажми Respring или перезагрузи устройство.")
+            Text("«Применить» заменит файлы TelephonyUI (оригиналы сохраняются в бэкап). «Конвертировать в .passthm» создаст архив с 0.png…9.png в Documents приложения — его можно установить/импортировать позже или поделиться. После применения нажми Respring или перезагрузи устройство.")
         }
     }
 
@@ -404,6 +459,67 @@ struct PasscodeThemeView: View {
                     hasBackup = store.hasBackup
                     checkInProgress = false
                     checkError = PasscodeThemeErrorText.message(error)
+                }
+            }
+        }
+    }
+
+    private func handleFontImport(_ result: Result<[URL], Error>) {
+        switch result {
+        case .failure(let error):
+            if (error as NSError).code != NSUserCancelledError {
+                feedback = PasscodeFeedback(title: "Ошибка шрифта", message: PasscodeThemeErrorText.message(error), offersRespring: false)
+            }
+        case .success(let urls):
+            guard let url = urls.first else { return }
+            let ext = url.pathExtension.lowercased()
+            guard ext == "ttf" || ext == "otf" else {
+                feedback = PasscodeFeedback(title: "Ошибка шрифта", message: "Выберите файл .ttf или .otf.", offersRespring: false)
+                return
+            }
+            busy = true
+            busyTitle = "Загрузка шрифта…"
+            Task.detached(priority: .userInitiated) {
+                do {
+                    let scoped = url.startAccessingSecurityScopedResource()
+                    defer { if scoped { url.stopAccessingSecurityScopedResource() } }
+                    let postScript = try PasscodeFontGenerator.registerFont(at: url)
+                    await MainActor.run {
+                        loadedFontPostScript = postScript
+                        fontDisplayName = url.lastPathComponent
+                        busy = false
+                        generateDigitsFromFont(postScript: postScript)
+                    }
+                } catch {
+                    await MainActor.run {
+                        busy = false
+                        feedback = PasscodeFeedback(title: "Ошибка шрифта", message: PasscodeThemeErrorText.message(error), offersRespring: false)
+                    }
+                }
+            }
+        }
+    }
+
+    private func generateDigitsFromFont(postScript: String) {
+        guard !busy else { return }
+        let size = CGFloat(fontSize)
+        let white = glyphWhite
+        busy = true
+        busyTitle = "Генерация цифр 0–9…"
+        Task.detached(priority: .userInitiated) {
+            do {
+                let images = try PasscodeFontGenerator.generateDigits(postScriptName: postScript, fontSize: size, white: white)
+                await MainActor.run {
+                    busy = false
+                    digits = Dictionary(uniqueKeysWithValues: images.enumerated().map { ($0.offset, $0.element) })
+                    themeName = "Шрифт \(fontDisplayName)"
+                    exportURL = nil
+                    lastResult = "Сгенерировано 10 PNG 150×150 из шрифта \(fontDisplayName) (размер \(Int(size)) px, \(white ? "белый" : "чёрный"))."
+                }
+            } catch {
+                await MainActor.run {
+                    busy = false
+                    feedback = PasscodeFeedback(title: "Ошибка генерации", message: PasscodeThemeErrorText.message(error), offersRespring: false)
                 }
             }
         }
@@ -559,145 +675,107 @@ struct PasscodeThemeView: View {
     }
 }
 
-private struct PasscodeLockPreview: View {
+private struct SwissKnifeKeypadPreview: View {
     let images: [Int: Data]
     var zoom: CGFloat = 1
+    @Environment(\.colorScheme) private var colorScheme
 
-    private let keySize: CGFloat = 70
+    private let rows: [[Int]] = [[1, 2, 3], [4, 5, 6], [7, 8, 9], [-1, 0, -2]]
     private let letters: [Int: String] =
         [2: "ABC", 3: "DEF", 4: "GHI", 5: "JKL", 6: "MNO", 7: "PQRS", 8: "TUV", 9: "WXYZ", 0: "+"]
-    private var rows: [[Int]] { [[1, 2, 3], [4, 5, 6], [7, 8, 9], [-1, 0, -2]] }
 
     var body: some View {
-        VStack(spacing: 0) {
-            dynamicIsland
-                .padding(.top, 12)
-
-            Spacer(minLength: 20)
-
-            Text("Введите код-пароль")
-                .font(.title3)
-                .foregroundStyle(.white)
-            HStack(spacing: 20) {
-                ForEach(0..<6, id: \.self) { _ in
-                    Circle().strokeBorder(.white.opacity(0.95), lineWidth: 1.5)
-                        .frame(width: 13, height: 13)
-                }
-            }
-            .padding(.top, 16)
-
-            Spacer(minLength: 26)
-
-            VStack(spacing: 17) {
+        GeometryReader { proxy in
+            let width = proxy.size.width
+            let height = proxy.size.height
+            let cellW = width / 3.0
+            let cellH = height / 4.0
+            let diameter = min(cellW, cellH) * 0.80
+            ZStack {
                 ForEach(rows, id: \.self) { row in
-                    HStack(spacing: 22) {
-                        ForEach(row, id: \.self) { d in
-                            if d < 0 {
-                                Color.clear.frame(width: keySize, height: keySize)
-                            } else {
-                                keyView(d)
-                            }
+                    ForEach(row, id: \.self) { digit in
+                        if digit >= 0, let pos = position(for: digit) {
+                            keyView(digit, diameter: diameter)
+                                .position(x: (CGFloat(pos.col) + 0.5) * cellW,
+                                          y: (CGFloat(pos.row) + 0.5) * cellH)
                         }
                     }
                 }
             }
-
-            Spacer(minLength: 22)
-
-            HStack {
-                Text("Экстренный вызов")
-                Spacer()
-                Text("Отмена")
-            }
-            .font(.callout)
-            .foregroundStyle(.white)
-            .padding(.horizontal, 26)
-            .padding(.bottom, 20)
         }
-        .frame(maxWidth: .infinity)
-        .background(previewWallpaper)
-        .clipShape(RoundedRectangle(cornerRadius: 40, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: 40, style: .continuous)
-            .strokeBorder(.white.opacity(0.08), lineWidth: 1))
-        .frame(maxWidth: 300)
+        .aspectRatio(915.0 / 1148.0, contentMode: .fit)
+        .frame(maxWidth: 240)
+        .background(
+            RoundedRectangle(cornerRadius: 16, style: .continuous)
+                .fill(previewBackground)
+        )
+        .overlay(
+            RoundedRectangle(cornerRadius: 16, style: .continuous)
+                .strokeBorder(Color(.separator).opacity(0.7), lineWidth: 1)
+        )
+        .shadow(color: .black.opacity(colorScheme == .dark ? 0.28 : 0.10), radius: 10, x: 0, y: 4)
+        .padding(.horizontal, 4)
     }
 
-    private var previewWallpaper: some View {
-        LinearGradient(
-            colors: [Color(red: 0.13, green: 0.16, blue: 0.24),
-                     Color(red: 0.07, green: 0.09, blue: 0.15),
-                     Color(red: 0.03, green: 0.04, blue: 0.08)],
-            startPoint: .top, endPoint: .bottom)
+    private func position(for digit: Int) -> (row: Int, col: Int)? {
+        switch digit {
+        case 1: return (0, 0)
+        case 2: return (0, 1)
+        case 3: return (0, 2)
+        case 4: return (1, 0)
+        case 5: return (1, 1)
+        case 6: return (1, 2)
+        case 7: return (2, 0)
+        case 8: return (2, 1)
+        case 9: return (2, 2)
+        case 0: return (3, 1)
+        default: return nil
+        }
     }
 
-    private var dynamicIsland: some View {
-        Capsule(style: .continuous)
-            .fill(.black)
-            .frame(width: 128, height: 34)
-            .overlay(
-                HStack {
-                    Image(systemName: "lock.fill")
-                        .font(.footnote)
-                        .foregroundStyle(.white)
-                    Spacer()
-                    Image(systemName: "faceid")
-                        .font(.body)
-                        .foregroundStyle(.green)
-                }
-                .padding(.horizontal, 12)
-            )
+    private var previewBackground: Color {
+        colorScheme == .dark ? Color(red: 0.11, green: 0.11, blue: 0.12) : Color(.secondarySystemGroupedBackground)
     }
 
-    private var glassBubble: some View {
-        Circle()
-            .fill(.ultraThinMaterial)
-            .overlay(Circle().fill(.white.opacity(0.05)))
-            .overlay(
-                Circle().strokeBorder(
-                    LinearGradient(colors: [.white.opacity(0.9),
-                                            .white.opacity(0.18),
-                                            .white.opacity(0.4)],
-                                   startPoint: .top, endPoint: .bottom),
-                    lineWidth: 1.2)
-            )
-            .overlay(
-                Ellipse()
-                    .fill(.white.opacity(0.22))
-                    .frame(width: keySize * 0.5, height: keySize * 0.28)
-                    .blur(radius: 6)
-                    .offset(y: -keySize * 0.22)
-                    .blendMode(.plusLighter)
-            )
-            .shadow(color: .black.opacity(0.35), radius: 6, y: 3)
+    private var circleFill: Color {
+        colorScheme == .dark ? Color(red: 58.0/255.0, green: 60.0/255.0, blue: 62.0/255.0) : Color.white.opacity(0.92)
     }
 
-    @ViewBuilder private func keyView(_ d: Int) -> some View {
-        glassBubble
-            .overlay(
-                Group {
-                    if let data = images[d], let image = UIImage(data: data) {
-                        Image(uiImage: image)
-                            .resizable()
-                            .scaledToFit()
-                            .scaleEffect(zoom)
-                            .padding(keySize * 0.06)
-                    } else {
-                        VStack(spacing: 1) {
-                            Text(verbatim: String(d))
-                                .font(.system(size: 32, weight: .regular, design: .rounded))
-                                .foregroundStyle(.white)
-                            if d != 0, let l = letters[d] {
-                                Text(verbatim: l)
-                                    .font(.system(size: 10, weight: .semibold))
-                                    .tracking(1.5)
-                                    .foregroundStyle(.white.opacity(0.9))
-                            }
-                        }
+    @ViewBuilder
+    private func keyView(_ digit: Int, diameter: CGFloat) -> some View {
+        ZStack {
+            Circle()
+                .fill(circleFill)
+                .shadow(color: .black.opacity(colorScheme == .dark ? 0.25 : 0.12), radius: 2.5, x: 0, y: 2)
+                .overlay(
+                    Circle().strokeBorder(
+                        LinearGradient(colors: [.white.opacity(colorScheme == .dark ? 0.25 : 0.45),
+                                                .clear,
+                                                .white.opacity(colorScheme == .dark ? 0.25 : 0.45)],
+                                       startPoint: .top, endPoint: .bottom),
+                        lineWidth: 0.8)
+                )
+            if let data = images[digit], let image = UIImage(data: data) {
+                Image(uiImage: image)
+                    .resizable()
+                    .scaledToFit()
+                    .scaleEffect(zoom)
+                    .padding(diameter * 0.08)
+                    .clipShape(Circle())
+            } else {
+                VStack(spacing: 0) {
+                    Text(verbatim: String(digit))
+                        .font(.system(size: diameter * 0.42, weight: .regular, design: .rounded))
+                        .foregroundStyle(colorScheme == .dark ? .white : .black)
+                    if digit != 0, let letters = letters[digit] {
+                        Text(verbatim: letters)
+                            .font(.system(size: diameter * 0.13, weight: .semibold))
+                            .tracking(1.0)
+                            .foregroundStyle((colorScheme == .dark ? Color.white : Color.black).opacity(0.85))
                     }
                 }
-                .frame(width: keySize, height: keySize)
-                .clipShape(Circle())
-            )
-            .frame(width: keySize, height: keySize)
+            }
+        }
+        .frame(width: diameter, height: diameter)
     }
 }
