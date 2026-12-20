@@ -24,7 +24,11 @@ struct PasscodeThemeView: View {
     @State private var hasBackup = false
 
     @State private var showImporter = false
+    @State private var showKeyImporter = false
+    @State private var fileKeyDigit: Int?
+    @State private var digitMenu: Int?
     @State private var pickingDigit: Int?
+    @State private var photoPickerPresented = false
     @State private var photoItem: PhotosPickerItem?
 
     @State private var confirmApply = false
@@ -33,6 +37,7 @@ struct PasscodeThemeView: View {
     @State private var showRespring = false
     @State private var showDiagnostics = false
     @State private var lastResult = ""
+    @State private var exportURL: URL?
 
     private var canApply: Bool {
         digits.count == 10 && (snapshot?.canApply ?? false)
@@ -52,6 +57,7 @@ struct PasscodeThemeView: View {
 
     var body: some View {
         Form {
+            previewSection
             systemSection
             importSection
             if !digits.isEmpty { keysSection; zoomSection }
@@ -73,33 +79,60 @@ struct PasscodeThemeView: View {
         .fileImporter(isPresented: $showImporter, allowedContentTypes: [.item], allowsMultipleSelection: false) { result in
             handleImport(result)
         }
-        .photosPicker(
-            isPresented: Binding(get: { pickingDigit != nil }, set: { if !$0 { pickingDigit = nil } }),
-            selection: $photoItem,
-            matching: .images
-        )
+        .fileImporter(isPresented: $showKeyImporter, allowedContentTypes: [.png], allowsMultipleSelection: false) { result in
+            handleKeyImport(result)
+        }
+        .photosPicker(isPresented: $photoPickerPresented, selection: $photoItem, matching: .images)
         .onChange(of: photoItem) { _, item in
             guard let item = item, let digit = pickingDigit else { return }
             Task {
-                if let data = try? await item.loadTransferable(type: Data.self) {
-                    await MainActor.run {
-                        photoItem = nil
-                        pickingDigit = nil
-                        do {
-                            digits[digit] = try ThemeImages.thumbnail(data)
-                            themeName = ""
-                        } catch {
-                            feedback = PasscodeFeedback(title: "Ошибка", message: "Не удалось использовать изображение.\n\(PasscodeThemeErrorText.message(error))", offersRespring: false)
-                        }
-                    }
-                } else {
-                    await MainActor.run {
-                        photoItem = nil
+                let loaded = try? await item.loadTransferable(type: Data.self)
+                await MainActor.run {
+                    photoItem = nil
+                    guard let data = loaded else {
                         pickingDigit = nil
                         feedback = PasscodeFeedback(title: "Ошибка", message: "Не удалось прочитать изображение.", offersRespring: false)
+                        return
+                    }
+                    do {
+                        digits[digit] = try ThemeImages.thumbnail(data)
+                        themeName = ""
+                        exportURL = nil
+                        pickingDigit = nil
+                        lastResult = "Клавиша \(digit): выбрано изображение из Фото."
+                    } catch {
+                        pickingDigit = nil
+                        feedback = PasscodeFeedback(title: "Ошибка", message: "Не удалось использовать изображение.\n\(PasscodeThemeErrorText.message(error))", offersRespring: false)
                     }
                 }
             }
+        }
+        .confirmationDialog(
+            digitMenu.map { "Клавиша \($0)" } ?? "",
+            isPresented: Binding(get: { digitMenu != nil }, set: { if !$0 { digitMenu = nil } }),
+            titleVisibility: .visible
+        ) {
+            if let digit = digitMenu {
+                Button("Выбрать PNG из Файлов") {
+                    digitMenu = nil
+                    fileKeyDigit = digit
+                    DispatchQueue.main.async { showKeyImporter = true }
+                }
+                Button("Выбрать из Фото") {
+                    digitMenu = nil
+                    pickingDigit = digit
+                    DispatchQueue.main.async { photoPickerPresented = true }
+                }
+                if digits[digit] != nil {
+                    Button("Убрать картинку", role: .destructive) {
+                        digits.removeValue(forKey: digit)
+                        themeName = ""
+                        exportURL = nil
+                        digitMenu = nil
+                    }
+                }
+            }
+            Button("Отмена", role: .cancel) { digitMenu = nil }
         }
         .confirmationDialog("Применить тему клавиатуры пароля?", isPresented: $confirmApply, titleVisibility: .visible) {
             Button("Применить") { applyTheme() }
@@ -133,6 +166,18 @@ struct PasscodeThemeView: View {
     }
 
     // MARK: - Sections
+
+    private var previewSection: some View {
+        Section {
+            PasscodeLockPreview(images: digits, zoom: CGFloat(zoom))
+                .frame(maxWidth: .infinity)
+                .padding(.vertical, 4)
+        } header: {
+            Text("Предпросмотр")
+        } footer: {
+            Text("Приблизительный вид экрана ввода пароля: выбранные картинки подставляются на место цифр с учётом масштаба. На реальном экране блокировки будут твои обои и размытие.")
+        }
+    }
 
     private var systemSection: some View {
         Section {
@@ -190,7 +235,7 @@ struct PasscodeThemeView: View {
         } header: {
             Text("Тема")
         } footer: {
-            Text("Архив должен содержать по одному изображению для каждой цифры 0–9 (например 0.png … 9.png или en-0-….png). Также можно нажать на цифру и выбрать картинку из Фото.")
+            Text("Архив должен содержать по одному изображению для каждой цифры 0–9 (например 0.png … 9.png или en-0-….png). Можно не импортировать архив, а назначить по одной PNG-картинке на каждую цифру ниже.")
         }
     }
 
@@ -206,19 +251,20 @@ struct PasscodeThemeView: View {
             Button(role: .destructive) {
                 digits = [:]
                 themeName = ""
+                exportURL = nil
             } label: {
                 Label("Убрать все клавиши", systemImage: "xmark.circle")
             }
         } header: {
             Text("Клавиши (\(digits.count)/10)")
         } footer: {
-            Text("Нажми на цифру, чтобы выбрать или заменить её изображение из Фото. Для применения нужны все 10.")
+            Text("Нажми на цифру и выбери PNG из Файлов или картинку из Фото. Для применения или экспорта в .passthm нужны все 10.")
         }
     }
 
     private func keyCell(_ digit: Int) -> some View {
         Button {
-            pickingDigit = digit
+            digitMenu = digit
         } label: {
             VStack(spacing: 4) {
                 ZStack {
@@ -276,9 +322,25 @@ struct PasscodeThemeView: View {
             Button {
                 confirmApply = true
             } label: {
-                Label("Применить тему", systemImage: "checkmark.circle")
+                Label("Применить сразу", systemImage: "checkmark.circle")
             }
             .disabled(!canApply)
+
+            Button {
+                exportTheme()
+            } label: {
+                Label("Конвертировать в .passthm", systemImage: "doc.zipper")
+            }
+            .disabled(digits.count != 10 || busy)
+
+            if let exportURL = exportURL {
+                ShareLink(item: exportURL) {
+                    Label("Поделиться \(exportURL.lastPathComponent)", systemImage: "square.and.arrow.up")
+                }
+                Text("Файл сохранён в Файлы → На iPhone → SharkTweaks → \(exportURL.lastPathComponent)")
+                    .font(.caption)
+                    .foregroundColor(.secondary)
+            }
 
             Button(role: .destructive) {
                 confirmRestore = true
@@ -295,7 +357,7 @@ struct PasscodeThemeView: View {
         } header: {
             Text("Действия")
         } footer: {
-            Text("Перед применением оригинальные изображения сохраняются в бэкап. Восстановление вернёт их. После применения нажми Respring или перезагрузи устройство.")
+            Text("«Применить сразу» заменит файлы TelephonyUI (оригиналы сохраняются в бэкап). «Конвертировать в .passthm» создаст архив с 0.png…9.png в Documents приложения — его можно установить/импортировать позже или поделиться. После применения нажми Respring или перезагрузи устройство.")
         }
     }
 
@@ -370,6 +432,7 @@ struct PasscodeThemeView: View {
                         busy = false
                         digits = Dictionary(uniqueKeysWithValues: images.enumerated().map { ($0.offset, $0.element) })
                         themeName = url.deletingPathExtension().lastPathComponent
+                        exportURL = nil
                         lastResult = "Импортировано 10 клавиш из \(url.lastPathComponent)."
                     }
                 } catch {
@@ -377,6 +440,65 @@ struct PasscodeThemeView: View {
                         busy = false
                         feedback = PasscodeFeedback(title: "Ошибка импорта", message: PasscodeThemeErrorText.message(error), offersRespring: false)
                     }
+                }
+            }
+        }
+    }
+
+    private func handleKeyImport(_ result: Result<[URL], Error>) {
+        let digit = fileKeyDigit
+        fileKeyDigit = nil
+        guard let digit = digit else { return }
+        switch result {
+        case .failure(let error):
+            if (error as NSError).code != NSUserCancelledError {
+                feedback = PasscodeFeedback(title: "Ошибка", message: PasscodeThemeErrorText.message(error), offersRespring: false)
+            }
+        case .success(let urls):
+            guard let url = urls.first else { return }
+            busy = true
+            busyTitle = "Загрузка PNG…"
+            Task.detached(priority: .userInitiated) {
+                do {
+                    let scoped = url.startAccessingSecurityScopedResource()
+                    defer { if scoped { url.stopAccessingSecurityScopedResource() } }
+                    let data = try ThemeImages.read(url, limit: 16 * 1_048_576)
+                    let normalized = try ThemeImages.thumbnail(data)
+                    await MainActor.run {
+                        busy = false
+                        digits[digit] = normalized
+                        themeName = ""
+                        exportURL = nil
+                        lastResult = "Клавиша \(digit): загружен PNG \(url.lastPathComponent)."
+                    }
+                } catch {
+                    await MainActor.run {
+                        busy = false
+                        feedback = PasscodeFeedback(title: "Ошибка", message: PasscodeThemeErrorText.message(error), offersRespring: false)
+                    }
+                }
+            }
+        }
+    }
+
+    private func exportTheme() {
+        guard digits.count == 10, !busy else { return }
+        let images = (0...9).compactMap { digits[$0] }
+        busy = true
+        busyTitle = "Сохранение .passthm…"
+        Task.detached(priority: .userInitiated) {
+            do {
+                let url = try ThemeImages.exportPassthm(digits: images)
+                await MainActor.run {
+                    busy = false
+                    exportURL = url
+                    lastResult = "Создан \(url.lastPathComponent). Его можно найти в Файлах → На iPhone → SharkTweaks."
+                    feedback = PasscodeFeedback(title: "Сохранено", message: lastResult + "\nФайл также можно отправить кнопкой «Поделиться».", offersRespring: false)
+                }
+            } catch {
+                await MainActor.run {
+                    busy = false
+                    feedback = PasscodeFeedback(title: "Ошибка экспорта", message: PasscodeThemeErrorText.message(error), offersRespring: false)
                 }
             }
         }
@@ -434,5 +556,148 @@ struct PasscodeThemeView: View {
                 }
             }
         }
+    }
+}
+
+private struct PasscodeLockPreview: View {
+    let images: [Int: Data]
+    var zoom: CGFloat = 1
+
+    private let keySize: CGFloat = 70
+    private let letters: [Int: String] =
+        [2: "ABC", 3: "DEF", 4: "GHI", 5: "JKL", 6: "MNO", 7: "PQRS", 8: "TUV", 9: "WXYZ", 0: "+"]
+    private var rows: [[Int]] { [[1, 2, 3], [4, 5, 6], [7, 8, 9], [-1, 0, -2]] }
+
+    var body: some View {
+        VStack(spacing: 0) {
+            dynamicIsland
+                .padding(.top, 12)
+
+            Spacer(minLength: 20)
+
+            Text("Введите код-пароль")
+                .font(.title3)
+                .foregroundStyle(.white)
+            HStack(spacing: 20) {
+                ForEach(0..<6, id: \.self) { _ in
+                    Circle().strokeBorder(.white.opacity(0.95), lineWidth: 1.5)
+                        .frame(width: 13, height: 13)
+                }
+            }
+            .padding(.top, 16)
+
+            Spacer(minLength: 26)
+
+            VStack(spacing: 17) {
+                ForEach(rows, id: \.self) { row in
+                    HStack(spacing: 22) {
+                        ForEach(row, id: \.self) { d in
+                            if d < 0 {
+                                Color.clear.frame(width: keySize, height: keySize)
+                            } else {
+                                keyView(d)
+                            }
+                        }
+                    }
+                }
+            }
+
+            Spacer(minLength: 22)
+
+            HStack {
+                Text("Экстренный вызов")
+                Spacer()
+                Text("Отмена")
+            }
+            .font(.callout)
+            .foregroundStyle(.white)
+            .padding(.horizontal, 26)
+            .padding(.bottom, 20)
+        }
+        .frame(maxWidth: .infinity)
+        .background(previewWallpaper)
+        .clipShape(RoundedRectangle(cornerRadius: 40, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 40, style: .continuous)
+            .strokeBorder(.white.opacity(0.08), lineWidth: 1))
+        .frame(maxWidth: 300)
+    }
+
+    private var previewWallpaper: some View {
+        LinearGradient(
+            colors: [Color(red: 0.13, green: 0.16, blue: 0.24),
+                     Color(red: 0.07, green: 0.09, blue: 0.15),
+                     Color(red: 0.03, green: 0.04, blue: 0.08)],
+            startPoint: .top, endPoint: .bottom)
+    }
+
+    private var dynamicIsland: some View {
+        Capsule(style: .continuous)
+            .fill(.black)
+            .frame(width: 128, height: 34)
+            .overlay(
+                HStack {
+                    Image(systemName: "lock.fill")
+                        .font(.footnote)
+                        .foregroundStyle(.white)
+                    Spacer()
+                    Image(systemName: "faceid")
+                        .font(.body)
+                        .foregroundStyle(.green)
+                }
+                .padding(.horizontal, 12)
+            )
+    }
+
+    private var glassBubble: some View {
+        Circle()
+            .fill(.ultraThinMaterial)
+            .overlay(Circle().fill(.white.opacity(0.05)))
+            .overlay(
+                Circle().strokeBorder(
+                    LinearGradient(colors: [.white.opacity(0.9),
+                                            .white.opacity(0.18),
+                                            .white.opacity(0.4)],
+                                   startPoint: .top, endPoint: .bottom),
+                    lineWidth: 1.2)
+            )
+            .overlay(
+                Ellipse()
+                    .fill(.white.opacity(0.22))
+                    .frame(width: keySize * 0.5, height: keySize * 0.28)
+                    .blur(radius: 6)
+                    .offset(y: -keySize * 0.22)
+                    .blendMode(.plusLighter)
+            )
+            .shadow(color: .black.opacity(0.35), radius: 6, y: 3)
+    }
+
+    @ViewBuilder private func keyView(_ d: Int) -> some View {
+        glassBubble
+            .overlay(
+                Group {
+                    if let data = images[d], let image = UIImage(data: data) {
+                        Image(uiImage: image)
+                            .resizable()
+                            .scaledToFit()
+                            .scaleEffect(zoom)
+                            .padding(keySize * 0.06)
+                    } else {
+                        VStack(spacing: 1) {
+                            Text(verbatim: String(d))
+                                .font(.system(size: 32, weight: .regular, design: .rounded))
+                                .foregroundStyle(.white)
+                            if d != 0, let l = letters[d] {
+                                Text(verbatim: l)
+                                    .font(.system(size: 10, weight: .semibold))
+                                    .tracking(1.5)
+                                    .foregroundStyle(.white.opacity(0.9))
+                            }
+                        }
+                    }
+                }
+                .frame(width: keySize, height: keySize)
+                .clipShape(Circle())
+            )
+            .frame(width: keySize, height: keySize)
     }
 }
