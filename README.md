@@ -13,6 +13,7 @@ SharkTweaks переписан с нуля: выбор sandbox-escape уязви
 - **hotd0g Carrier**: автопоиск FileProvider-папки и ручной выбор папки в «На iPhone» (нужно на iOS 18/27).
 - **Анимированные обои** (PosterBoard `.tendies`, движок из Samae, GPLv3): импорт `.tendies` из Файлов или каталога Nugget-Wallpapers, применение через hotd0g, список установленных и удаление только установленных через SharkTweaks.
 - **Passcode Changer** (портирован из Samae, GPLv3): предпросмотр клавиатуры 3×4 в стиле Swiss Knife, импорт `.zip`/`.passthm`, выбор PNG/картинки из Фото для каждой цифры 0–9, генератор цифр 0–9 из `.ttf/.otf` в прозрачные PNG 150×150, экспорт в `.passthm`, масштаб, применение к `TelephonyUI-*` через hotd0g, бэкап оригиналов и восстановление.
+- **Liquid Glass** (портирован из Samae, GPLv3): предпросмотр, нативные переключатели Liquid Glass в `.GlobalPreferences` (отключение стекла, Solarium Fallback, блики, тени, док, экран блокировки и т.д.), бэкап оригинальных ключей и восстановление, а также включение Liquid Glass-редизайна в X (Twitter) через его локальные `TFSFeatureSwitches`.
 
 ## Использование
 
@@ -29,6 +30,7 @@ SharkTweaks переписан с нуля: выбор sandbox-escape уязви
 - `Sources/Hotd0gShim.h/.m` — hotd0g shim из lostfnm/hotd0g (GPLv3, см. `LICENSE`) + доработки подключения/ carrier.
 - `Sources/NeoSpringView.swift` — respring через WebKit (NeoSpring, GPLv3, адаптировано из Samae).
 - `Sources/KeypadThemeStore.swift`, `Sources/ThemeImages.swift`, `Sources/PasscodeAccess.swift` — логика Passcode Changer (из Samae, GPLv3).
+- `Sources/LiquidGlassPrefs.swift`, `Sources/TwitterGlass.swift`, `Sources/LiquidGlassView.swift` — логика и UI Liquid Glass (из Samae, GPLv3).
 - `Sources/SharkTweaksRework.entitlements` — app group `group.io.kitik.worsequery`.
 
 ## Credits

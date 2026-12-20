@@ -70,10 +70,15 @@ struct ContentView: View {
                     } label: {
                         Label("Анимированные обои", systemImage: "photo.on.rectangle.angled")
                     }
+                    NavigationLink {
+                        LiquidGlassView()
+                    } label: {
+                        Label("Liquid Glass", systemImage: "drop.fill")
+                    }
                 } header: {
                     Text("Tweaks")
                 } footer: {
-                    Text("Passcode Changer — замена клавиш 0–9 на экране ввода пароля (TelephonyUI). Анимированные обои — применение .tendies-пакетов для PosterBoard через hotd0g.")
+                    Text("Passcode Changer — замена клавиш 0–9 на экране ввода пароля (TelephonyUI). Анимированные обои — применение .tendies-пакетов для PosterBoard через hotd0g. Liquid Glass — системные переключатели стекла и режим Liquid Glass в X (Twitter).")
                 }
 
             }

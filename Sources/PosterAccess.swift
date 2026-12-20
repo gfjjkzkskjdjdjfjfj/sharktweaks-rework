@@ -51,6 +51,14 @@ enum PosterAccess {
         lock.unlock()
     }
 
+    /// Lets a retry after fixing the hotd0g carrier try refused paths again
+    /// without throwing away grants that already succeeded.
+    static func invalidateFailures() {
+        lock.lock()
+        failed.removeAll()
+        lock.unlock()
+    }
+
     static func writeFile(_ path: String, data: Data) throws {
         if try writeOnce(path, data) { return }
         let parent = (path as NSString).deletingLastPathComponent
