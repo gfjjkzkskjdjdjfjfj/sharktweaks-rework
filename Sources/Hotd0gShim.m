@@ -1868,3 +1868,21 @@ NSDictionary *hd_photos_grant(NSString *path) {
 }
 
 
+
+
+BOOL hd_open_app(NSString *bundleID) {
+    if (!bundleID.length) return NO;
+    Class wsClass = NSClassFromString(@"LSApplicationWorkspace");
+    if (!wsClass) return NO;
+    SEL defSel = NSSelectorFromString(@"defaultWorkspace");
+    SEL openSel = NSSelectorFromString(@"openApplicationWithBundleID:");
+    if (![wsClass respondsToSelector:defSel]) return NO;
+#pragma clang diagnostic push
+#pragma clang diagnostic ignored "-Warc-performSelector-leaks"
+    id ws = [wsClass performSelector:defSel];
+#pragma clang diagnostic pop
+    if (!ws || ![ws respondsToSelector:openSel]) return NO;
+    BOOL (*fn)(id, SEL, NSString *) = (BOOL (*)(id, SEL, NSString *))[ws methodForSelector:openSel];
+    if (!fn) return NO;
+    return fn(ws, openSel, bundleID);
+}

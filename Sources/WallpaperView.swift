@@ -114,7 +114,6 @@ final class WallpaperCatalogModel: ObservableObject {
                 let base = url.deletingLastPathComponent().absoluteString
                 let source = url.lastPathComponent.lowercased().contains("apple") ? "Apple" : "Custom"
                 let decoded = try JSONDecoder().decode([TendiesItem].self, from: data)
-                loading = false
                 loaded += decoded.map { item in
                     var copy = item
                     copy.base = base
@@ -154,6 +153,7 @@ final class WallpaperCatalogModel: ObservableObject {
 
 struct WallpaperCatalogView: View {
     @ObservedObject var imports: PosterImportsModel
+    let installed: [PosterStore.InstalledWallpaper]
     @StateObject private var model = WallpaperCatalogModel()
     @Environment(\.dismiss) private var dismiss
     @State private var query = ""
@@ -211,17 +211,37 @@ struct WallpaperCatalogView: View {
                                             .font(.caption2).foregroundColor(.secondary)
                                     }
                                     Spacer(minLength: 4)
-                                    Button {
-                                        Task { await model.download(item, into: imports) }
-                                    } label: {
-                                        if model.downloading.contains(item.id) {
-                                            ProgressView()
-                                        } else {
-                                            Image(systemName: "arrow.down.circle.fill").font(.title2)
+                                    if isInstalled(item) {
+                                        VStack(spacing: 3) {
+                                            Image(systemName: "checkmark.seal.fill")
+                                                .font(.title2)
+                                                .foregroundColor(.green)
+                                            Text("Установлено")
+                                                .font(.caption2)
+                                                .foregroundColor(.green)
                                         }
+                                    } else if isDownloaded(item) {
+                                        VStack(spacing: 3) {
+                                            Image(systemName: "checkmark.circle.fill")
+                                                .font(.title2)
+                                                .foregroundColor(.green)
+                                            Text("Скачано")
+                                                .font(.caption2)
+                                                .foregroundColor(.green)
+                                        }
+                                    } else {
+                                        Button {
+                                            Task { await model.download(item, into: imports) }
+                                        } label: {
+                                            if model.downloading.contains(item.id) {
+                                                ProgressView()
+                                            } else {
+                                                Image(systemName: "arrow.down.circle.fill").font(.title2)
+                                            }
+                                        }
+                                        .buttonStyle(.borderless)
+                                        .disabled(model.downloading.contains(item.id))
                                     }
-                                    .buttonStyle(.borderless)
-                                    .disabled(model.downloading.contains(item.id))
                                 }
                                 .padding(.vertical, 2)
                             }
@@ -243,6 +263,15 @@ struct WallpaperCatalogView: View {
             .task { if model.items.isEmpty { await model.load() } }
         }
     }
+
+    private func isDownloaded(_ item: TendiesItem) -> Bool {
+        imports.files.contains { $0.lastPathComponent == item.localFileName }
+    }
+
+    private func isInstalled(_ item: TendiesItem) -> Bool {
+        let pack = (item.localFileName as NSString).deletingPathExtension
+        return installed.contains { $0.name == pack || $0.name.hasPrefix(pack + " (") }
+    }
 }
 
 // MARK: - Wallpaper screen
@@ -250,6 +279,7 @@ struct WallpaperCatalogView: View {
 private struct WallpaperFeedback {
     let title: String
     let message: String
+    var offersOpen: Bool = false
 }
 
 struct WallpaperView: View {
@@ -387,7 +417,7 @@ struct WallpaperView: View {
             }
         }
         .sheet(isPresented: $showCatalog) {
-            WallpaperCatalogView(imports: imports)
+            WallpaperCatalogView(imports: imports, installed: installed)
         }
         .confirmationDialog("Удалить все установленные через SharkTweaks обои?", isPresented: $confirmRemoveAll, titleVisibility: .visible) {
             Button("Удалить", role: .destructive) { removeAllInstalled() }
@@ -396,6 +426,12 @@ struct WallpaperView: View {
             Text("После удаления открой PosterBoard и закрой его из свитчера приложений.")
         }
         .alert(feedback?.title ?? "", isPresented: Binding(get: { feedback != nil }, set: { if !$0 { feedback = nil } })) {
+            if feedback?.offersOpen == true {
+                Button("Открыть PosterBoard") {
+                    feedback = nil
+                    _ = hd_open_app("com.apple.PosterBoard")
+                }
+            }
             Button("OK", role: .cancel) { feedback = nil }
         } message: {
             Text(feedback?.message ?? "")
@@ -428,8 +464,12 @@ struct WallpaperView: View {
                         title: "Готово",
                         message: "Применено дескрипторов: \(report.written)."
                             + (logs.isEmpty ? "" : "\n\n" + logs.suffix(4).joined(separator: "\n"))
-                            + "\n\nОткрой PosterBoard, затем закрой его из свитчера приложений, чтобы обои появились в списке."
+                            + "\n\nСейчас откроется PosterBoard. Если он не открылся — нажми кнопку «Открыть PosterBoard». После открытия закрой его из свитчера приложений, чтобы обои появились в списке.",
+                        offersOpen: true
                     )
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.8) {
+                        _ = hd_open_app("com.apple.PosterBoard")
+                    }
                 case .failure(let error):
                     feedback = WallpaperFeedback(
                         title: "Ошибка",
@@ -457,7 +497,7 @@ struct WallpaperView: View {
                 installed = PosterStore.installedWallpapers()
                 switch result {
                 case .success:
-                    feedback = WallpaperFeedback(title: "Удалено", message: "Обои «\(item.name)» удалены. Открой PosterBoard и закрой его из свитчера приложений.")
+                    feedback = WallpaperFeedback(title: "Удалено", message: "Обои «\(item.name)» удалены. Открой PosterBoard и закрой его из свитчера приложений.", offersOpen: true)
                 case .failure(let error):
                     feedback = WallpaperFeedback(title: "Ошибка", message: error.localizedDescription)
                 }
@@ -482,7 +522,7 @@ struct WallpaperView: View {
                 installed = PosterStore.installedWallpapers()
                 switch result {
                 case .success:
-                    feedback = WallpaperFeedback(title: "Удалено", message: "Установленные через SharkTweaks обои удалены. Открой PosterBoard и закрой его из свитчера приложений.")
+                    feedback = WallpaperFeedback(title: "Удалено", message: "Установленные через SharkTweaks обои удалены. Открой PosterBoard и закрой его из свитчера приложений.", offersOpen: true)
                 case .failure(let error):
                     feedback = WallpaperFeedback(title: "Ошибка", message: error.localizedDescription)
                 }

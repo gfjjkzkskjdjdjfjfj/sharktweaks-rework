@@ -37,6 +37,9 @@ NSDictionary *hd_grant(NSString *path);         // the bug: resolve a caller boo
 NSDictionary *hd_set_carrier_url(NSURL *url);   // { ok, error?, bookmarkBytes? }
 BOOL hd_has_carrier(void);
 
+// Opens another app by bundle ID via LSApplicationWorkspace (e.g. com.apple.PosterBoard).
+BOOL hd_open_app(NSString *bundleID);
+
 NSDictionary *hd_status(NSString *path);
 NSDictionary *hd_list(NSString *path);
 NSDictionary *hd_read(NSString *path, unsigned long long offset, unsigned long long maxBytes);
