@@ -169,12 +169,16 @@ enum PosterStore {
     static func apply(at urls: [URL], log: (String) -> Void = { _ in }) throws -> Report {
         let container = try findContainer(log: log)
         var written = 0
-        var records: [InstalledWallpaper] = []
 
         for url in urls {
             let packName = url.deletingPathExtension().lastPathComponent
             let unzipDir = try unzip(url, log: log)
             defer { try? fm.removeItem(at: unzipDir) }
+
+            // Old .tendies packs need the Clownfish depth-layer fix before
+            // PosterBoard will accept them on iOS 26/27 (same fix as Swiss Knife).
+            let fixedLayers = try PosterDepthFix.apply(to: unzipDir)
+            if fixedLayers > 0 { log("fixed \(fixedLayers) depth layer(s)") }
 
             let descriptors = try findDescriptors(in: unzipDir)
             guard !descriptors.isEmpty else { throw PosterError.noDescriptors(url) }
@@ -183,19 +187,21 @@ enum PosterStore {
                 for folder in folders where !isJunk(folder) && isDirectory(folder) {
                     let name = ext == mercuryExt ? folder.lastPathComponent : stableName(for: folder)
                     if ext != mercuryExt { randomizeID(in: folder) }
-                    let targets = ext == collectionsExt ? [collectionsExt, collectionsModernExt] : [ext]
-                    for target in targets {
-                        try writeDescriptor(at: folder, container: container, ext: target, name: name)
-                        log("wrote descriptor from \(folder.lastPathComponent) → \(target) [\(name)]")
-                    }
+                    // Write only to the provider selected by the pack type, like
+                    // Swiss Knife. Mirroring legacy collections into the modern
+                    // Posters.CollectionsPosterApp provider can break PosterBoard
+                    // on iOS 27.2.
+                    try writeDescriptor(at: folder, container: container, ext: ext, name: name)
+                    log("wrote descriptor from \(folder.lastPathComponent) → \(ext) [\(name)]")
                     written += 1
-                    let used = records.filter { $0.name.hasPrefix(packName) }.count
+                    let used = installedWallpapers().filter { $0.name.hasPrefix(packName) }.count
                     let label = used == 0 ? packName : "\(packName) (\(used + 1))"
-                    records.append(InstalledWallpaper(id: name, ext: ext, name: label, date: Date()))
+                    // Persist each descriptor immediately so a failure later in
+                    // the batch never leaves undeletable wallpapers behind.
+                    recordInstalled([InstalledWallpaper(id: name, ext: ext, name: label, date: Date())])
                 }
             }
         }
-        recordInstalled(records)
         return Report(written: written)
     }
 
