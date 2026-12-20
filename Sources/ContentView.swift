@@ -75,10 +75,15 @@ struct ContentView: View {
                     } label: {
                         Label("Liquid Glass", systemImage: "drop.fill")
                     }
+                    NavigationLink {
+                        DeviceTweaksView()
+                    } label: {
+                        Label("Твики", systemImage: "wrench.and.screwdriver")
+                    }
                 } header: {
                     Text("Tweaks")
                 } footer: {
-                    Text("Passcode Changer — замена клавиш 0–9 на экране ввода пароля (TelephonyUI). Анимированные обои — применение .tendies-пакетов для PosterBoard через hotd0g. Liquid Glass — системные переключатели стекла и режим Liquid Glass в X (Twitter).")
+                    Text("Passcode Changer — замена клавиш 0–9 на экране ввода пароля (TelephonyUI). Анимированные обои — применение .tendies-пакетов для PosterBoard через hotd0g. Liquid Glass — системные переключатели стекла и режим Liquid Glass в X (Twitter). Твики — Custom Device Name (MobileGestalt) и нижняя подпись экрана блокировки (SharedDeviceConfiguration.plist).")
                 }
 
             }

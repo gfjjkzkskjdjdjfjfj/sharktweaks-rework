@@ -14,6 +14,7 @@ SharkTweaks переписан с нуля: выбор sandbox-escape уязви
 - **Анимированные обои** (PosterBoard `.tendies`, движок из Samae, GPLv3): импорт `.tendies` из Файлов или каталога Nugget-Wallpapers, применение через hotd0g, список установленных и удаление только установленных через SharkTweaks.
 - **Passcode Changer** (портирован из Samae, GPLv3): предпросмотр клавиатуры 3×4 в стиле Swiss Knife, импорт `.zip`/`.passthm`, выбор PNG/картинки из Фото для каждой цифры 0–9, генератор цифр 0–9 из `.ttf/.otf` в прозрачные PNG 150×150, экспорт в `.passthm`, масштаб, применение к `TelephonyUI-*` через hotd0g, бэкап оригиналов и восстановление.
 - **Liquid Glass** (портирован из Samae, GPLv3): предпросмотр, нативные переключатели Liquid Glass в `.GlobalPreferences` (отключение стекла, Solarium Fallback, блики, тени, док, экран блокировки и т.д.), бэкап оригинальных ключей и восстановление, а также включение Liquid Glass-редизайна в X (Twitter) через его локальные `TFSFeatureSwitches`.
+- **Твики** (Custom Device Name и нижняя подпись, логика из Samae/Erosion, GPLv3): смена названия модели через `ArtworkDeviceProductDescription` в MobileGestalt и текст подписи экрана блокировки через `LockScreenFootnote` в `SharedDeviceConfiguration.plist`; доступ к SystemGroup-контейнерам через MCM class-7 токен, бэкап и восстановление оригиналов.
 
 ## Использование
 
@@ -31,6 +32,7 @@ SharkTweaks переписан с нуля: выбор sandbox-escape уязви
 - `Sources/NeoSpringView.swift` — respring через WebKit (NeoSpring, GPLv3, адаптировано из Samae).
 - `Sources/KeypadThemeStore.swift`, `Sources/ThemeImages.swift`, `Sources/PasscodeAccess.swift` — логика Passcode Changer (из Samae, GPLv3).
 - `Sources/LiquidGlassPrefs.swift`, `Sources/TwitterGlass.swift`, `Sources/LiquidGlassView.swift` — логика и UI Liquid Glass (из Samae, GPLv3).
+- `Sources/MCMAccess.swift`, `Sources/DeviceTweaksStore.swift`, `Sources/DeviceTweaksView.swift` — MCM class-7 доступ к SystemGroup и твики Custom Device Name / Footnote (из Samae/Erosion, GPLv3).
 - `Sources/SharkTweaksRework.entitlements` — app group `group.io.kitik.worsequery`.
 
 ## Credits
