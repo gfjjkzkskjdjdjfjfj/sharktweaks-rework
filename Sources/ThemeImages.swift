@@ -143,3 +143,27 @@ enum ThemeImages {
         return value
     }
 }
+
+extension ThemeImages {
+    /// Builds a working .passthm archive containing 0.png … 9.png in Documents.
+    static func exportPassthm(digits: [Data], filename: String = "SharkTweaksPasscode.passthm") throws -> URL {
+        guard digits.count == 10, digits.allSatisfy({ !$0.isEmpty }) else { throw DesignError.saved }
+        let fm = FileManager.default
+        guard let docs = fm.urls(for: .documentDirectory, in: .userDomainMask).first else { throw DesignError.saved }
+        let out = docs.appendingPathComponent(filename)
+        let temp = fm.temporaryDirectory.appendingPathComponent("PasscodeExport-\(UUID().uuidString)", isDirectory: true)
+        try fm.createDirectory(at: temp, withIntermediateDirectories: true)
+        defer { try? fm.removeItem(at: temp) }
+        for (digit, data) in digits.enumerated() {
+            try data.write(to: temp.appendingPathComponent("\(digit).png"), options: .atomic)
+        }
+        if fm.fileExists(atPath: out.path) {
+            try fm.removeItem(at: out)
+        }
+        let archive = try Archive(url: out, accessMode: .create)
+        for digit in 0...9 {
+            try archive.addEntry(with: "\(digit).png", relativeTo: temp, compressionMethod: .deflate)
+        }
+        return out
+    }
+}

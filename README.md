@@ -11,8 +11,7 @@ SharkTweaks переписан с нуля: выбор sandbox-escape уязви
 
 - **Sandbox Escape**: picker `worse_query` / `hotd0g`, кнопка **Try** и alert с результатом.
 - **hotd0g Carrier**: автопоиск FileProvider-папки и ручной выбор папки в «На iPhone» (нужно на iOS 18/27).
-- **Passcode Changer** (портирован из Samae, GPLv3): импорт темы `.zip`/`.passthm` с картинками цифр 0–9 или выбор картинок из Фото, масштаб, применение к `TelephonyUI-*` через hotd0g, бэкап оригиналов и восстановление.
-- **Animation Speed**: множитель `UIAnimationDragCoefficient` (0.25x–3.0x; >1 медленнее) в `com.apple.UIKit.plist` с бэкапом, сбросом и кнопкой **Respring** (NeoSpring). На iOS 27.2 прямая запись в `Library/Preferences` закрыта Apple, поэтому приложение автоматически готовит профиль `SharkTweaksAnimation.mobileconfig` (managed preferences payload) для установки через Файлы → Настройки.
+- **Passcode Changer** (портирован из Samae, GPLv3): предпросмотр экрана ввода пароля, импорт `.zip`/`.passthm`, выбор PNG/картинки из Фото для каждой цифры 0–9, экспорт в `.passthm`, масштаб, применение к `TelephonyUI-*` через hotd0g, бэкап оригиналов и восстановление.
 
 ## Использование
 
@@ -27,8 +26,8 @@ SharkTweaks переписан с нуля: выбор sandbox-escape уязви
 - `Sources/ExploitRunner.swift` — запуск выбранной уязвимости.
 - `Sources/worse_query.h/.m` — worse_query из livecontainer-worsequery.
 - `Sources/Hotd0gShim.h/.m` — hotd0g shim из lostfnm/hotd0g (GPLv3, см. `LICENSE`) + доработки подключения/ carrier.
-- `Sources/AnimationTool.h/.m` — запись `UIAnimationDragCoefficient` в `com.apple.UIKit.plist` (Managed Preferences и user Preferences) через hotd0g / worse_query.
 - `Sources/NeoSpringView.swift` — respring через WebKit (NeoSpring, GPLv3, адаптировано из Samae).
+- `Sources/KeypadThemeStore.swift`, `Sources/ThemeImages.swift`, `Sources/PasscodeAccess.swift` — логика Passcode Changer (из Samae, GPLv3).
 - `Sources/SharkTweaksRework.entitlements` — app group `group.io.kitik.worsequery`.
 
 ## Credits
