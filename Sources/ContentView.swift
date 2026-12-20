@@ -15,9 +15,8 @@ struct ContentView: View {
     @State private var isApplyingAnimation = false
     @State private var showRespring = false
     @State private var profileURL: URL?
-    @State private var isProbing = false
 
-    private var isBusy: Bool { isRunning || isApplyingAnimation || isProbing }
+    private var isBusy: Bool { isRunning || isApplyingAnimation }
 
     var body: some View {
         NavigationStack {
@@ -66,8 +65,6 @@ struct ContentView: View {
                 }
 
                 animationSection
-
-                sharkBiteSection
             }
             .navigationTitle("SharkTweaks")
             .navigationBarTitleDisplayMode(.inline)
@@ -96,105 +93,6 @@ struct ContentView: View {
         }
     }
 
-
-    private var sharkBiteSection: some View {
-        Section {
-            Button {
-                runSharkBiteProbe(mcm: false)
-            } label: {
-                HStack(spacing: 8) {
-                    if isProbing { ProgressView() }
-                    Text("Probe Parent Grants (Library → Preferences)")
-                }
-            }
-            .disabled(isBusy)
-
-            Button {
-                runSharkBiteProbe(mcm: true)
-            } label: {
-                Text("Probe MCM Flag/Part Variants")
-            }
-            .disabled(isBusy)
-
-            Button {
-                runSharkBiteProbe2(kind: 1)
-            } label: {
-                Text("Probe CFPreferences Direct Access")
-            }
-            .disabled(isBusy)
-
-            Button {
-                runSharkBiteProbe2(kind: 2)
-            } label: {
-                Text("Probe Symlink Traversal (Preferences)")
-            }
-            .disabled(isBusy)
-
-            Button {
-                runSharkBiteProbe2(kind: 3)
-            } label: {
-                Text("Probe FID Parent (LocalStorage)")
-            }
-            .disabled(isBusy)
-
-            Button {
-                runSharkBiteProbe2(kind: 4)
-            } label: {
-                Text("Probe SystemGroup Containers (worse_query)")
-            }
-            .disabled(isBusy)
-
-            Button {
-                runSharkBiteProbe2(kind: 5)
-            } label: {
-                Text("Probe Library Ancestor (plain/fid/symlink)")
-            }
-            .disabled(isBusy)
-        } header: {
-            Text("SharkBite Lab")
-        } footer: {
-            Text("Исследовательские пробы: можно ли получить доступ к Library/Preferences через токен родительской папки или другие комбинации flags/part у MCM class-7. Результаты также пишутся в syslog с тегом [SharkBite].")
-        }
-    }
-
-    private func runSharkBiteProbe(mcm: Bool) {
-        isProbing = true
-        DispatchQueue.global(qos: .userInitiated).async {
-            let raw = mcm ? sharkbiteProbeMCMVariants() : sharkbiteProbeParentGrants()
-            let dict = (raw as? [AnyHashable: Any]) ?? [:]
-            let ok = dict["ok"] as? Bool ?? false
-            let lines = (dict["lines"] as? [String]) ?? []
-            DispatchQueue.main.async {
-                isProbing = false
-                alertTitle = ok ? "SharkBite: доступ есть" : "SharkBite: результата нет"
-                alertMessage = lines.joined(separator: "\n")
-                showAlert = true
-            }
-        }
-    }
-
-    private func runSharkBiteProbe2(kind: Int) {
-        isProbing = true
-        DispatchQueue.global(qos: .userInitiated).async {
-            let raw: Any?
-            switch kind {
-            case 1: raw = sharkbiteProbeDirectPrefs()
-            case 2: raw = sharkbiteProbeSymlink()
-            case 3: raw = sharkbiteProbeFIDParent()
-            case 4: raw = sharkbiteProbeSystemGroups()
-            default: raw = sharkbiteProbeLibraryAncestor()
-            }
-            let dict = (raw as? [AnyHashable: Any]) ?? [:]
-            let ok = dict["ok"] as? Bool ?? false
-            let lines = (dict["lines"] as? [String]) ?? []
-            DispatchQueue.main.async {
-                isProbing = false
-                alertTitle = ok ? "SharkBite: доступ есть" : "SharkBite: результата нет"
-                alertMessage = lines.joined(separator: "\n")
-                showAlert = true
-            }
-        }
-    }
 
     private var animationSection: some View {
         Section {
