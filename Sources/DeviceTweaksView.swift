@@ -1,22 +1,60 @@
 // SPDX-License-Identifier: GPL-3.0-only
-// UI for Custom Device Name (MobileGestalt) and Lock Screen Footnote
-// (SharedDeviceConfiguration.plist).
+// UI for Custom Device Name, Lock Screen Footnote and the GestaltX
+// MobileGestalt capability presets, with one shared Apply button.
 
 import SwiftUI
 
 struct DeviceTweaksView: View {
     @StateObject private var model = DeviceTweaksModel()
-    @State private var confirmRestoreModel = false
-    @State private var confirmRestoreFootnote = false
+    @State private var confirmRestore = false
     @State private var showRespring = false
 
     var body: some View {
         Form {
+            if model.loading {
+                Section {
+                    HStack(spacing: 10) {
+                        ProgressView()
+                        Text("Подготовка доступа к SystemGroup…")
+                            .font(.footnote)
+                            .foregroundColor(.secondary)
+                    }
+                }
+            }
+
             modelNameSection
             footnoteSection
+
+            if model.mgLoaded {
+                capabilitySections
+            }
+
+            if model.hasBackups {
+                Section {
+                    Button(role: .destructive) {
+                        confirmRestore = true
+                    } label: {
+                        Label("Восстановить оригиналы", systemImage: "arrow.uturn.backward")
+                    }
+                    .disabled(model.busy || model.loading)
+                } header: {
+                    Text("Бэкап")
+                } footer: {
+                    Text("Вернёт оригинальные значения MobileGestalt и SharedDeviceConfiguration.plist, сохранённые перед первым изменением. После восстановления нажми Respring или перезагрузи устройство.")
+                }
+            }
         }
         .navigationTitle("Твики")
         .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            ToolbarItem(placement: .topBarTrailing) {
+                Button("Применить") {
+                    Task { await model.applyAll() }
+                }
+                .fontWeight(.semibold)
+                .disabled(!model.canApply)
+            }
+        }
         .overlay {
             if model.busy {
                 ProgressView(model.busyTitle.isEmpty ? "Выполняется…" : model.busyTitle)
@@ -26,21 +64,13 @@ struct DeviceTweaksView: View {
             }
         }
         .task { await model.load() }
-        .confirmationDialog("Восстановить оригинальное название модели?", isPresented: $confirmRestoreModel, titleVisibility: .visible) {
+        .confirmationDialog("Восстановить оригинальные значения?", isPresented: $confirmRestore, titleVisibility: .visible) {
             Button("Восстановить", role: .destructive) {
-                Task { await model.restoreModelName() }
+                Task { await model.restoreAll() }
             }
             Button("Отмена", role: .cancel) {}
         } message: {
-            Text("Вернёт исходное значение ArtworkDeviceProductDescription из бэкапа. После этого понадобится Respring или перезагрузка.")
-        }
-        .confirmationDialog("Восстановить оригинальную подпись?", isPresented: $confirmRestoreFootnote, titleVisibility: .visible) {
-            Button("Восстановить", role: .destructive) {
-                Task { await model.restoreFootnote() }
-            }
-            Button("Отмена", role: .cancel) {}
-        } message: {
-            Text("Вернёт SharedDeviceConfiguration.plist из бэкапа (или удалит файл, если его не было до первого изменения).")
+            Text("Будут возвращены оригиналы MobileGestalt и SharedDeviceConfiguration.plist из бэкапа, созданного перед первым изменением.")
         }
         .alert("Твики", isPresented: Binding(
             get: { model.alertMessage != nil },
@@ -69,14 +99,14 @@ struct DeviceTweaksView: View {
 
     private var modelNameSection: some View {
         Section {
-            if model.loading && model.modelError == nil {
+            if model.loading && model.mgError == nil {
                 HStack(spacing: 10) {
                     ProgressView()
                     Text("Подготовка доступа к MobileGestalt…")
                         .font(.footnote)
                         .foregroundColor(.secondary)
                 }
-            } else if let error = model.modelError {
+            } else if let error = model.mgError {
                 VStack(alignment: .leading, spacing: 6) {
                     Label("Нет доступа к MobileGestalt", systemImage: "exclamationmark.triangle.fill")
                         .font(.footnote)
@@ -91,39 +121,24 @@ struct DeviceTweaksView: View {
                     .disabled(model.busy || model.loading)
                 }
             } else {
-                VStack(alignment: .leading, spacing: 4) {
-                    Text("Сейчас: \(model.modelCurrent.isEmpty ? "—" : model.modelCurrent)")
-                        .font(.footnote)
-                        .foregroundColor(.secondary)
-                    if model.modelHasBackup {
-                        Text("Оригинал: \(model.modelOriginal ?? "—")")
-                            .font(.footnote)
-                            .foregroundColor(.secondary)
-                    }
-                }
-                TextField("Название модели", text: $model.modelName)
-                    .textInputAutocapitalization(.words)
-                    .autocorrectionDisabled()
+                Toggle("Custom Device Name", isOn: $model.modelNameEnabled)
                     .disabled(model.busy)
-                Button {
-                    Task { await model.applyModelName() }
-                } label: {
-                    Label("Применить", systemImage: "checkmark.circle")
-                }
-                .disabled(model.busy || model.modelName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || model.modelName == model.modelCurrent)
-                if model.modelHasBackup {
-                    Button(role: .destructive) {
-                        confirmRestoreModel = true
-                    } label: {
-                        Label("Восстановить оригинал", systemImage: "arrow.uturn.backward")
+                if model.modelNameEnabled {
+                    TextField("Название модели", text: $model.modelNameText)
+                        .textInputAutocapitalization(.words)
+                        .autocorrectionDisabled()
+                        .disabled(model.busy)
+                    if model.modelNameText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                        Text("Введите название модели.")
+                            .font(.caption)
+                            .foregroundColor(.red)
                     }
-                    .disabled(model.busy)
                 }
             }
         } header: {
-            Label("Custom Device Name", systemImage: "iphone.gen3")
+            Label("Название модели", systemImage: "iphone.gen3")
         } footer: {
-            Text("Меняет ArtworkDeviceProductDescription в MobileGestalt (CacheExtra) — название модели в «Об устройстве». После Apply нажми Respring; если не изменилось — полностью перезагрузи устройство. Подмена модели может влиять на Face ID и стабильность; оригинал сохраняется в бэкап.")
+            Text("Custom Device Name меняет ArtworkDeviceProductDescription в MobileGestalt (CacheExtra). После Apply нажми Respring; если не изменилось — полностью перезагрузи устройство. Подмена модели может влиять на Face ID и стабильность.")
         }
     }
 
@@ -151,43 +166,78 @@ struct DeviceTweaksView: View {
                     .disabled(model.busy || model.loading)
                 }
             } else {
-                TextField("Текст подписи", text: $model.footnote)
-                    .textInputAutocapitalization(.sentences)
-                    .autocorrectionDisabled()
+                Toggle("Нижняя подпись", isOn: $model.footnoteEnabled)
                     .disabled(model.busy)
-                Text("Пустое поле удалит подпись с экрана блокировки.")
-                    .font(.caption)
-                    .foregroundColor(.secondary)
-                Button {
-                    Task { await model.applyFootnote() }
-                } label: {
-                    Label("Применить", systemImage: "checkmark.circle")
-                }
-                .disabled(model.busy || model.footnote == model.footnoteCurrent)
-                if model.footnoteHasBackup {
-                    Button(role: .destructive) {
-                        confirmRestoreFootnote = true
-                    } label: {
-                        Label("Восстановить оригинал", systemImage: "arrow.uturn.backward")
+                if model.footnoteEnabled {
+                    TextField("Текст подписи", text: $model.footnoteText)
+                        .textInputAutocapitalization(.sentences)
+                        .autocorrectionDisabled()
+                        .disabled(model.busy)
+                    if model.footnoteText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                        Text("Введите текст подписи.")
+                            .font(.caption)
+                            .foregroundColor(.red)
                     }
-                    .disabled(model.busy)
                 }
             }
         } header: {
             Label("Нижняя подпись (Footnote)", systemImage: "lock.rectangle")
         } footer: {
-            Text("Пишет LockScreenFootnote в SharedDeviceConfiguration.plist (SystemGroup configurationprofiles). После Apply нажми Respring; если подпись не появилась — полностью перезагрузи устройство. На MDM/supervised-устройствах используй с осторожностью.")
+            Text("Пишет LockScreenFootnote в SharedDeviceConfiguration.plist. Выключенный переключатель удаляет подпись. После Apply нажми Respring; если подпись не появилась — полностью перезагрузи устройство.")
+        }
+    }
+
+    @ViewBuilder
+    private var capabilitySections: some View {
+        ForEach(MGCapability.Category.allCases) { category in
+            let items = MGCapability.all.filter { $0.category == category }
+            if !items.isEmpty {
+                Section {
+                    ForEach(items) { capability in
+                        Toggle(isOn: Binding(
+                            get: { model.capabilityStates[capability.id] ?? false },
+                            set: { model.capabilityStates[capability.id] = $0 }
+                        )) {
+                            VStack(alignment: .leading, spacing: 2) {
+                                HStack(spacing: 5) {
+                                    Text(capability.title)
+                                    if capability.caution {
+                                        Image(systemName: "exclamationmark.triangle.fill")
+                                            .font(.caption2)
+                                            .foregroundColor(.orange)
+                                    }
+                                }
+                                Text(capability.detail)
+                                    .font(.caption)
+                                    .foregroundColor(.secondary)
+                            }
+                        }
+                        .disabled(model.busy)
+                    }
+                } header: {
+                    Text(category.rawValue)
+                } footer: {
+                    if category == .advanced || category == .ipad {
+                        Text("Экспериментальные настройки. Перед применением сохраняется бэкап оригиналов.")
+                    }
+                }
+            }
         }
     }
 }
 
 // MARK: - Model
 
-private struct DeviceTweaksSnapshot {
-    var model: DeviceModelNameStore.State?
-    var modelError: String?
+private struct DeviceTweaksLoadResult {
+    var mg: DeviceMGState?
+    var mgError: String?
     var footnote: DeviceFootnoteStore.State?
     var footnoteError: String?
+}
+
+private enum DeviceTweaksApplyResult {
+    case success(DeviceMGState, DeviceFootnoteStore.State)
+    case failure(String)
 }
 
 @MainActor
@@ -197,160 +247,308 @@ final class DeviceTweaksModel: ObservableObject {
     @Published var busyTitle = ""
     @Published var alertMessage: String?
     @Published var alertOffersRespring = false
+    @Published var hasBackups = false
 
-    @Published var modelName = ""
-    @Published var modelCurrent = ""
-    @Published var modelOriginal: String?
-    @Published var modelHasBackup = false
-    @Published var modelError: String?
+    @Published var mgLoaded = false
+    @Published var mgError: String?
+    @Published var capabilityStates: [String: Bool] = [:]
+    @Published var modelNameEnabled = false
+    @Published var modelNameText = ""
 
-    @Published var footnote = ""
-    @Published var footnoteCurrent = ""
-    @Published var footnoteHasBackup = false
+    @Published var footnoteLoaded = false
     @Published var footnoteError: String?
+    @Published var footnoteEnabled = false
+    @Published var footnoteText = ""
+
+    private var mgState: DeviceMGState?
+    private var footnoteState: DeviceFootnoteStore.State?
+    private var baselineCapabilities: [String: Bool] = [:]
+    private var baselineModelNameEnabled = false
+    private var baselineModelNameText = ""
+    private var baselineFootnoteText = ""
+
+    var validationMessage: String? {
+        if modelNameEnabled && modelNameText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            return "Введите название модели."
+        }
+        if footnoteEnabled && footnoteText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            return "Введите текст подписи."
+        }
+        return nil
+    }
+
+    private func customNameApplied(_ state: DeviceMGState) -> Bool {
+        let key = "artwork:\(DeviceMGStore.artworkDescriptionKey)"
+        guard let original = state.backup.entries[key] else { return false }
+        return !plistSlotsEqual(state.currentSlot(for: key), original)
+    }
+
+    private func mgOperations() -> [MGOp] {
+        guard let state = mgState else { return [] }
+        var map: [String: MGOp] = [:]
+
+        for capability in MGCapability.all {
+            let desired = capabilityStates[capability.id] ?? false
+            let base = baselineCapabilities[capability.id] ?? false
+            guard desired != base else { continue }
+            for key in capability.keys {
+                let backupKey = "extra:\(key)"
+                if desired {
+                    map[backupKey] = MGOp(key: backupKey, value: capability.value(for: key))
+                } else {
+                    map[backupKey] = MGOp(key: backupKey, value: nil)
+                }
+            }
+        }
+
+        let trimmed = modelNameText.trimmingCharacters(in: .whitespacesAndNewlines)
+        if modelNameEnabled != baselineModelNameEnabled {
+            if modelNameEnabled {
+                if !trimmed.isEmpty {
+                    for key in DeviceMGStore.modelNameTargetKeys {
+                        map[key] = MGOp(key: key, value: trimmed)
+                    }
+                }
+            } else {
+                for key in DeviceMGStore.modelNameTargetKeys {
+                    if let original = state.backup.entries[key] {
+                        map[key] = MGOp(key: key, value: original.first)
+                    } else {
+                        map[key] = MGOp(key: key, value: state.currentSlot(for: key).first)
+                    }
+                }
+            }
+        } else if modelNameEnabled && baselineModelNameEnabled &&
+                    trimmed != baselineModelNameText.trimmingCharacters(in: .whitespacesAndNewlines) {
+            if !trimmed.isEmpty {
+                for key in DeviceMGStore.modelNameTargetKeys {
+                    map[key] = MGOp(key: key, value: trimmed)
+                }
+            }
+        }
+
+        return map.values.filter { operation in
+            let current = state.currentSlot(for: operation.key)
+            let target = operation.value.map { [$0] } ?? []
+            return !plistSlotsEqual(current, target)
+        }
+    }
+
+    private var footnoteCurrentSlot: [Any] {
+        guard let state = footnoteState else { return [] }
+        return state.current.isEmpty ? [] : [state.current]
+    }
+
+    private var footnoteDesiredSlot: [Any] {
+        let trimmed = footnoteText.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !footnoteEnabled || trimmed.isEmpty { return [] }
+        return [trimmed]
+    }
+
+    private var footnoteChangeNeeded: Bool {
+        guard footnoteState != nil else { return false }
+        if footnoteEnabled && footnoteText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            return false
+        }
+        return !plistSlotsEqual(footnoteCurrentSlot, footnoteDesiredSlot)
+    }
+
+    var hasChanges: Bool {
+        if validationMessage != nil { return false }
+        return !mgOperations().isEmpty || footnoteChangeNeeded
+    }
+
+    var canApply: Bool {
+        !busy && !loading && validationMessage == nil && hasChanges
+    }
 
     func load() async {
         guard !busy else { return }
         loading = true
-        let snapshot: DeviceTweaksSnapshot = await Task.detached(priority: .userInitiated) {
-            var result = DeviceTweaksSnapshot()
+        let result: DeviceTweaksLoadResult = await Task.detached(priority: .userInitiated) {
+            var out = DeviceTweaksLoadResult()
             do {
-                result.model = try DeviceModelNameStore.load()
+                out.mg = try DeviceMGStore.load()
             } catch {
-                result.modelError = error.localizedDescription
+                out.mgError = error.localizedDescription
             }
             do {
-                result.footnote = try DeviceFootnoteStore.load()
+                out.footnote = try DeviceFootnoteStore.load()
             } catch {
-                result.footnoteError = error.localizedDescription
+                out.footnoteError = error.localizedDescription
             }
-            return result
+            return out
         }.value
         loading = false
-        if let state = snapshot.model {
-            modelCurrent = state.current
-            modelName = state.current
-            modelOriginal = state.original
-            modelHasBackup = state.hasBackup
-            modelError = nil
+
+        if let mg = result.mg {
+            applyLoaded(mg: mg, footnote: nil)
+            mgError = nil
         } else {
-            modelError = snapshot.modelError ?? "Не удалось прочитать MobileGestalt."
+            mgLoaded = false
+            mgState = nil
+            mgError = result.mgError ?? "Не удалось прочитать MobileGestalt."
         }
-        if let state = snapshot.footnote {
-            footnoteCurrent = state.current
-            footnote = state.current
-            footnoteHasBackup = state.hasBackup
+
+        if let footnote = result.footnote {
+            applyLoaded(mg: nil, footnote: footnote)
             footnoteError = nil
         } else {
-            footnoteError = snapshot.footnoteError ?? "Не удалось прочитать SharedDeviceConfiguration.plist."
+            footnoteLoaded = false
+            footnoteState = nil
+            footnoteError = result.footnoteError ?? "Не удалось прочитать SharedDeviceConfiguration.plist."
+        }
+        refreshBackupFlag()
+    }
+
+    private func applyLoaded(mg: DeviceMGState?, footnote: DeviceFootnoteStore.State?) {
+        if let mg {
+            mgState = mg
+            mgLoaded = true
+            capabilityStates = mg.capabilityOn
+            baselineCapabilities = mg.capabilityOn
+            let appliedName = customNameApplied(mg)
+            modelNameEnabled = appliedName
+            baselineModelNameEnabled = appliedName
+            modelNameText = mg.currentModelName
+            baselineModelNameText = mg.currentModelName
+        }
+        if let footnote {
+            footnoteState = footnote
+            footnoteLoaded = true
+            let enabled = !footnote.current.isEmpty
+            footnoteEnabled = enabled
+            footnoteText = footnote.current
+            baselineFootnoteText = footnote.current
         }
     }
 
-    func applyModelName() async {
+    private func refreshBackupFlag() {
+        hasBackups = (mgState?.hasBackup ?? false) || (footnoteState?.hasBackup ?? false)
+    }
+
+    func applyAll() async {
         guard !busy, !loading else { return }
-        let value = modelName
+        if let validation = validationMessage {
+            alertMessage = validation
+            alertOffersRespring = false
+            return
+        }
+        guard canApply else { return }
+        let operations = mgOperations()
+        let shouldChangeFootnote = footnoteChangeNeeded
+        let footnoteValue = footnoteEnabled
+            ? footnoteText.trimmingCharacters(in: .whitespacesAndNewlines)
+            : ""
+
         busy = true
-        busyTitle = "Запись MobileGestalt…"
-        let box: (state: DeviceModelNameStore.State?, error: Error?) = await Task.detached(priority: .userInitiated) {
+        busyTitle = "Применение твиков…"
+        let result: DeviceTweaksApplyResult = await Task.detached(priority: .userInitiated) {
             do {
-                return (try DeviceModelNameStore.apply(value), nil)
+                if !operations.isEmpty {
+                    guard MCMAccess.acquireToken(for: DeviceMGStore.targetDir) else {
+                        throw DeviceTweaksError.access(
+                            "Не удалось получить MCM-токен для MobileGestalt.\n\(MCMAccess.statusDetail)"
+                        )
+                    }
+                }
+                if shouldChangeFootnote {
+                    guard MCMAccess.acquireToken(for: DeviceFootnoteStore.targetDir) else {
+                        throw DeviceTweaksError.access(
+                            "Не удалось получить MCM-токен для ConfigurationProfiles.\n\(MCMAccess.statusDetail)"
+                        )
+                    }
+                }
+
+                let mgBefore = operations.isEmpty ? nil : try? DeviceMGStore.readRawData()
+                let mgHadBackup = DeviceMGStore.hasBackup
+
+                if !operations.isEmpty {
+                    _ = try DeviceMGStore.apply(operations)
+                }
+                if shouldChangeFootnote {
+                    do {
+                        _ = try DeviceFootnoteStore.apply(footnoteValue)
+                    } catch {
+                        if let before = mgBefore {
+                            try? DeviceMGStore.writeRawData(before)
+                            if !mgHadBackup {
+                                DeviceMGStore.discardBackup()
+                            }
+                        }
+                        throw error
+                    }
+                }
+                let mg = try DeviceMGStore.load()
+                let footnote = try DeviceFootnoteStore.load()
+                return .success(mg, footnote)
             } catch {
-                return (nil, error)
+                return .failure(error.localizedDescription)
             }
         }.value
+
         busy = false
         busyTitle = ""
-        if let state = box.state {
-            modelCurrent = state.current
-            modelName = state.current
-            modelOriginal = state.original
-            modelHasBackup = state.hasBackup
-            modelError = nil
-            alertMessage = "Название модели сохранено: \(state.current).\n\nНажми Respring; если в «Настройки → Основное → Об устройстве» ничего не изменилось — полностью перезагрузи устройство."
+        switch result {
+        case .success(let mg, let footnote):
+            applyLoaded(mg: mg, footnote: footnote)
+            mgError = nil
+            footnoteError = nil
+            refreshBackupFlag()
+            alertMessage = "Применено. Нажми Respring; если изменения не появились — полностью перезагрузи устройство."
             alertOffersRespring = true
-        } else {
-            alertMessage = "Ошибка применения: \(box.error?.localizedDescription ?? "неизвестная ошибка")"
+        case .failure(let message):
+            alertMessage = "Ошибка применения: \(message)"
             alertOffersRespring = false
         }
     }
 
-    func restoreModelName() async {
+    func restoreAll() async {
         guard !busy, !loading else { return }
-        busy = true
-        busyTitle = "Восстановление названия модели…"
-        let box: (state: DeviceModelNameStore.State?, error: Error?) = await Task.detached(priority: .userInitiated) {
-            do {
-                return (try DeviceModelNameStore.restore(), nil)
-            } catch {
-                return (nil, error)
-            }
-        }.value
-        busy = false
-        busyTitle = ""
-        if let state = box.state {
-            modelCurrent = state.current
-            modelName = state.current
-            modelOriginal = state.original
-            modelHasBackup = state.hasBackup
-            modelError = nil
-            alertMessage = "Оригинальное название модели восстановлено.\n\nНажми Respring или полностью перезагрузи устройство."
-            alertOffersRespring = true
-        } else {
-            alertMessage = "Ошибка восстановления: \(box.error?.localizedDescription ?? "неизвестная ошибка")"
-            alertOffersRespring = false
-        }
-    }
+        let restoreMG = DeviceMGStore.hasBackup
+        let restoreFootnote = DeviceFootnoteStore.hasBackup
+        guard restoreMG || restoreFootnote else { return }
 
-    func applyFootnote() async {
-        guard !busy, !loading else { return }
-        let value = footnote
         busy = true
-        busyTitle = "Запись SharedDeviceConfiguration…"
-        let box: (state: DeviceFootnoteStore.State?, error: Error?) = await Task.detached(priority: .userInitiated) {
+        busyTitle = "Восстановление оригиналов…"
+        let result: DeviceTweaksApplyResult = await Task.detached(priority: .userInitiated) {
             do {
-                return (try DeviceFootnoteStore.apply(value), nil)
+                if restoreMG {
+                    guard MCMAccess.acquireToken(for: DeviceMGStore.targetDir) else {
+                        throw DeviceTweaksError.access(
+                            "Не удалось получить MCM-токен для MobileGestalt.\n\(MCMAccess.statusDetail)"
+                        )
+                    }
+                }
+                if restoreFootnote {
+                    guard MCMAccess.acquireToken(for: DeviceFootnoteStore.targetDir) else {
+                        throw DeviceTweaksError.access(
+                            "Не удалось получить MCM-токен для ConfigurationProfiles.\n\(MCMAccess.statusDetail)"
+                        )
+                    }
+                }
+                if restoreMG { _ = try DeviceMGStore.restore() }
+                if restoreFootnote { _ = try DeviceFootnoteStore.restore() }
+                let mg = try DeviceMGStore.load()
+                let footnote = try DeviceFootnoteStore.load()
+                return .success(mg, footnote)
             } catch {
-                return (nil, error)
+                return .failure(error.localizedDescription)
             }
         }.value
-        busy = false
-        busyTitle = ""
-        if let state = box.state {
-            footnoteCurrent = state.current
-            footnote = state.current
-            footnoteHasBackup = state.hasBackup
-            footnoteError = nil
-            alertMessage = (state.current.isEmpty ? "Подпись удалена." : "Подпись сохранена.")
-                + "\n\nНажми Respring; если подпись не появилась — полностью перезагрузи устройство."
-            alertOffersRespring = true
-        } else {
-            alertMessage = "Ошибка применения: \(box.error?.localizedDescription ?? "неизвестная ошибка")"
-            alertOffersRespring = false
-        }
-    }
 
-    func restoreFootnote() async {
-        guard !busy, !loading else { return }
-        busy = true
-        busyTitle = "Восстановление SharedDeviceConfiguration…"
-        let box: (state: DeviceFootnoteStore.State?, error: Error?) = await Task.detached(priority: .userInitiated) {
-            do {
-                return (try DeviceFootnoteStore.restore(), nil)
-            } catch {
-                return (nil, error)
-            }
-        }.value
         busy = false
         busyTitle = ""
-        if let state = box.state {
-            footnoteCurrent = state.current
-            footnote = state.current
-            footnoteHasBackup = state.hasBackup
+        switch result {
+        case .success(let mg, let footnote):
+            applyLoaded(mg: mg, footnote: footnote)
+            mgError = nil
             footnoteError = nil
-            alertMessage = "Оригинальная подпись восстановлена.\n\nНажми Respring или полностью перезагрузи устройство."
+            refreshBackupFlag()
+            alertMessage = "Оригиналы восстановлены. Нажми Respring или полностью перезагрузи устройство."
             alertOffersRespring = true
-        } else {
-            alertMessage = "Ошибка восстановления: \(box.error?.localizedDescription ?? "неизвестная ошибка")"
+        case .failure(let message):
+            alertMessage = "Ошибка восстановления: \(message)"
             alertOffersRespring = false
         }
     }
