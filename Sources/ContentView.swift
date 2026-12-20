@@ -65,10 +65,15 @@ struct ContentView: View {
                     } label: {
                         Label("Passcode Changer", systemImage: "lock.rotation")
                     }
+                    NavigationLink {
+                        WallpaperView()
+                    } label: {
+                        Label("Анимированные обои", systemImage: "photo.on.rectangle.angled")
+                    }
                 } header: {
                     Text("Tweaks")
                 } footer: {
-                    Text("Замена изображений клавиш 0–9 на экране ввода пароля (TelephonyUI).")
+                    Text("Passcode Changer — замена клавиш 0–9 на экране ввода пароля (TelephonyUI). Анимированные обои — применение .tendies-пакетов для PosterBoard через hotd0g.")
                 }
 
             }
