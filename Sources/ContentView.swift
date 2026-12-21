@@ -13,6 +13,12 @@ struct ContentView: View {
 
     private var isBusy: Bool { isRunning }
 
+    private let systemTweaksDomains: Set<PlistDomain> = [
+        .springboard, .globalPreferences, .sharingd, .coreAnimation, .safari,
+        .pasteboard, .accessibility, .coreMotion, .appStore, .backboardd,
+        .wifiUI, .tapToRadar, .wifiApp, .chronod
+    ]
+
     var body: some View {
         NavigationStack {
             Form {
@@ -85,10 +91,24 @@ struct ContentView: View {
                     } label: {
                         Label("Статус-бар", systemImage: "cellularbars")
                     }
+                    NavigationLink {
+                        OTAView()
+                    } label: {
+                        Label("OTA обновления", systemImage: "arrow.down.circle.dotted")
+                    }
+                    NavigationLink {
+                        SpringBoardCatalogView(
+                            domains: systemTweaksDomains,
+                            title: "Системные настройки",
+                            hiddenGroups: SBProfileCatalog.experimentalGroups.union(["Liquid Glass"])
+                        )
+                    } label: {
+                        Label("Системные настройки", systemImage: "switch.2")
+                    }
                 } header: {
                     Text("Tweaks")
                 } footer: {
-                    Text("Passcode Changer — замена клавиш 0–9 на экране ввода пароля (TelephonyUI). Анимированные обои — применение .tendies-пакетов для PosterBoard через hotd0g. Liquid Glass — системные переключатели стекла и режим Liquid Glass в X (Twitter). Твики — Custom Device Name, нижняя подпись и GestaltX-пресеты MobileGestalt. Статус-бар — оператор, часы, батарея, полоски сети и скрытие иконок.")
+                    Text("Passcode Changer — замена клавиш 0–9 на экране ввода пароля (TelephonyUI). Анимированные обои — применение .tendies-пакетов для PosterBoard через hotd0g. Liquid Glass — системные переключатели стекла и режим Liquid Glass в X (Twitter). Твики — Custom Device Name, нижняя подпись и GestaltX-пресеты MobileGestalt. Статус-бар — оператор, часы, батарея, полоски сети и скрытие иконок. OTA обновления — блокировка OTA. Системные настройки — скрытые переключатели SpringBoard и системных доменов из Samae.")
                 }
 
             }
