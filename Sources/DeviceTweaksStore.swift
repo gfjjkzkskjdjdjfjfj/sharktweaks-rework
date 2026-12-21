@@ -373,6 +373,9 @@ enum DeviceMGStore {
     static let artworkDescriptionKey = "ArtworkDeviceProductDescription"
     static let modelNameCompanionKeys = ["Z/dqyWS6OZTRy10UcmUAhw", "bbtR9jQx50Fv5Af/affNtA"]
     static let modelNameTargetKeys = ["artwork:\(artworkDescriptionKey)"] + modelNameCompanionKeys.map { "extra:\($0)" }
+    static let productVersionKey = "qNNddlUK+B/YlooNoymwgA"
+    static let buildVersionKey = "mZfUC7qo4pURNhyMHZ62RQ"
+    static let humanVersionKey = "ToLFRidm+eJGWnpw6W4Wwg"
 
     private struct LegacyBackup: Codable {
         let present: Bool

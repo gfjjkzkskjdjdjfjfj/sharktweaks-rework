@@ -23,6 +23,7 @@ struct DeviceTweaksView: View {
             }
 
             modelNameSection
+            if model.mgLoaded { spoofVersionSection }
             footnoteSection
 
             if model.mgLoaded {
@@ -142,6 +143,33 @@ struct DeviceTweaksView: View {
         }
     }
 
+    private var spoofVersionSection: some View {
+        Section {
+            Toggle("Спуфить версию iOS", isOn: $model.spoofVersionEnabled)
+                .disabled(model.busy)
+            if model.spoofVersionEnabled {
+                TextField("Версия iOS (например 18.6)", text: $model.spoofVersionText)
+                    .textInputAutocapitalization(.never)
+                    .autocorrectionDisabled()
+                    .disabled(model.busy)
+                TextField("Сборка (например 22G120)", text: $model.spoofBuildText)
+                    .textInputAutocapitalization(.characters)
+                    .autocorrectionDisabled()
+                    .disabled(model.busy)
+                if model.spoofVersionText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+                    || model.spoofBuildText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                    Text("Введите версию iOS и сборку.")
+                        .font(.caption)
+                        .foregroundColor(.red)
+                }
+            }
+        } header: {
+            Label("Spoof iOS (в настройках)", systemImage: "gear.badge")
+        } footer: {
+            Text("Меняет ProductVersion, BuildVersion и humanVersion в MobileGestalt. После Apply полностью выключи и включи устройство (не Respring) — в «Настройки → Основное → Об устройстве» появится подменённая версия. Это визуальный spoof: часть системных проверок и обновления могут видеть реальную версию. Оригинал сохраняется в бэкап и возвращается кнопкой «Восстановить оригиналы».")
+        }
+    }
+
     private var footnoteSection: some View {
         Section {
             if model.loading && model.footnoteError == nil {
@@ -255,6 +283,10 @@ final class DeviceTweaksModel: ObservableObject {
     @Published var modelNameEnabled = false
     @Published var modelNameText = ""
 
+    @Published var spoofVersionEnabled = false
+    @Published var spoofVersionText = ""
+    @Published var spoofBuildText = ""
+
     @Published var footnoteLoaded = false
     @Published var footnoteError: String?
     @Published var footnoteEnabled = false
@@ -265,11 +297,21 @@ final class DeviceTweaksModel: ObservableObject {
     private var baselineCapabilities: [String: Bool] = [:]
     private var baselineModelNameEnabled = false
     private var baselineModelNameText = ""
+    private var baselineSpoofVersionEnabled = false
+    private var baselineSpoofVersionText = ""
+    private var baselineSpoofBuildText = ""
     private var baselineFootnoteText = ""
 
     var validationMessage: String? {
         if modelNameEnabled && modelNameText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
             return "Введите название модели."
+        }
+        if spoofVersionEnabled {
+            let version = spoofVersionText.trimmingCharacters(in: .whitespacesAndNewlines)
+            let build = spoofBuildText.trimmingCharacters(in: .whitespacesAndNewlines)
+            if version.isEmpty || build.isEmpty {
+                return "Введите версию iOS и сборку."
+            }
         }
         if footnoteEnabled && footnoteText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
             return "Введите текст подписи."
@@ -281,6 +323,19 @@ final class DeviceTweaksModel: ObservableObject {
         let key = "artwork:\(DeviceMGStore.artworkDescriptionKey)"
         guard let original = state.backup.entries[key] else { return false }
         return !plistSlotsEqual(state.currentSlot(for: key), original)
+    }
+
+    private func spoofVersionApplied(_ state: DeviceMGState) -> Bool {
+        let versionKey = "extra:\(DeviceMGStore.productVersionKey)"
+        let buildKey = "extra:\(DeviceMGStore.buildVersionKey)"
+        let humanKey = "extra:\(DeviceMGStore.humanVersionKey)"
+        for key in [versionKey, buildKey, humanKey] {
+            if let original = state.backup.entries[key],
+               !plistSlotsEqual(state.currentSlot(for: key), original) {
+                return true
+            }
+        }
+        return false
     }
 
     private func mgOperations() -> [MGOp] {
@@ -325,6 +380,35 @@ final class DeviceTweaksModel: ObservableObject {
                     map[key] = MGOp(key: key, value: trimmed)
                 }
             }
+        }
+
+        let version = spoofVersionText.trimmingCharacters(in: .whitespacesAndNewlines)
+        let build = spoofBuildText.trimmingCharacters(in: .whitespacesAndNewlines)
+        func setVersionOverride() {
+            let productKey = "extra:\(DeviceMGStore.productVersionKey)"
+            let humanKey = "extra:\(DeviceMGStore.humanVersionKey)"
+            let buildKey = "extra:\(DeviceMGStore.buildVersionKey)"
+            map[productKey] = MGOp(key: productKey, value: version)
+            map[humanKey] = MGOp(key: humanKey, value: version)
+            map[buildKey] = MGOp(key: buildKey, value: build)
+        }
+        if spoofVersionEnabled != baselineSpoofVersionEnabled {
+            if spoofVersionEnabled {
+                if !version.isEmpty && !build.isEmpty { setVersionOverride() }
+            } else {
+                for key in [DeviceMGStore.productVersionKey, DeviceMGStore.humanVersionKey, DeviceMGStore.buildVersionKey] {
+                    let targetKey = "extra:\(key)"
+                    if let original = state.backup.entries[targetKey] {
+                        map[targetKey] = MGOp(key: targetKey, value: original.first)
+                    } else {
+                        map[targetKey] = MGOp(key: targetKey, value: state.currentSlot(for: targetKey).first)
+                    }
+                }
+            }
+        } else if spoofVersionEnabled && baselineSpoofVersionEnabled &&
+                    (version != baselineSpoofVersionText.trimmingCharacters(in: .whitespacesAndNewlines)
+                     || build != baselineSpoofBuildText.trimmingCharacters(in: .whitespacesAndNewlines)) {
+            if !version.isEmpty && !build.isEmpty { setVersionOverride() }
         }
 
         return map.values.filter { operation in
@@ -412,6 +496,14 @@ final class DeviceTweaksModel: ObservableObject {
             baselineModelNameEnabled = appliedName
             modelNameText = mg.currentModelName
             baselineModelNameText = mg.currentModelName
+
+            spoofVersionText = mg.extra[DeviceMGStore.productVersionKey] as? String ?? ""
+            spoofBuildText = mg.extra[DeviceMGStore.buildVersionKey] as? String ?? ""
+            let appliedSpoof = spoofVersionApplied(mg)
+            spoofVersionEnabled = appliedSpoof
+            baselineSpoofVersionEnabled = appliedSpoof
+            baselineSpoofVersionText = spoofVersionText
+            baselineSpoofBuildText = spoofBuildText
         }
         if let footnote {
             footnoteState = footnote
