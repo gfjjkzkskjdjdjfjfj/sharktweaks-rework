@@ -80,10 +80,15 @@ struct ContentView: View {
                     } label: {
                         Label("Твики", systemImage: "wrench.and.screwdriver")
                     }
+                    NavigationLink {
+                        StatusBarView()
+                    } label: {
+                        Label("Статус-бар", systemImage: "cellularbars")
+                    }
                 } header: {
                     Text("Tweaks")
                 } footer: {
-                    Text("Passcode Changer — замена клавиш 0–9 на экране ввода пароля (TelephonyUI). Анимированные обои — применение .tendies-пакетов для PosterBoard через hotd0g. Liquid Glass — системные переключатели стекла и режим Liquid Glass в X (Twitter). Твики — Custom Device Name (MobileGestalt) и нижняя подпись экрана блокировки (SharedDeviceConfiguration.plist).")
+                    Text("Passcode Changer — замена клавиш 0–9 на экране ввода пароля (TelephonyUI). Анимированные обои — применение .tendies-пакетов для PosterBoard через hotd0g. Liquid Glass — системные переключатели стекла и режим Liquid Glass в X (Twitter). Твики — Custom Device Name, нижняя подпись и GestaltX-пресеты MobileGestalt. Статус-бар — оператор, часы, батарея, полоски сети и скрытие иконок.")
                 }
 
             }
