@@ -20,7 +20,6 @@ struct DeviceTweaksView: View {
                             .foregroundColor(.secondary)
                     }
                 }
-        .oceanSection()
             }
 
             modelNameSection
@@ -44,10 +43,8 @@ struct DeviceTweaksView: View {
                 } footer: {
                     Text("Вернёт оригинальные значения MobileGestalt и SharedDeviceConfiguration.plist, сохранённые перед первым изменением. После восстановления нажми Respring или перезагрузи устройство.")
                 }
-        .oceanSection()
             }
         }
-        .oceanScreen()
         .navigationTitle("Твики")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
@@ -144,7 +141,6 @@ struct DeviceTweaksView: View {
         } footer: {
             Text("Custom Device Name меняет ArtworkDeviceProductDescription в MobileGestalt (CacheExtra). После Apply нажми Respring; если не изменилось — полностью перезагрузи устройство. Подмена модели может влиять на Face ID и стабильность.")
         }
-        .oceanSection()
     }
 
     private var spoofVersionSection: some View {
@@ -172,7 +168,6 @@ struct DeviceTweaksView: View {
         } footer: {
             Text("Меняет ProductVersion, BuildVersion и humanVersion в MobileGestalt. После Apply полностью выключи и включи устройство (не Respring) — в «Настройки → Основное → Об устройстве» появится подменённая версия. Это визуальный spoof: часть системных проверок и обновления могут видеть реальную версию. Оригинал сохраняется в бэкап и возвращается кнопкой «Восстановить оригиналы».")
         }
-        .oceanSection()
     }
 
     private var footnoteSection: some View {
@@ -218,7 +213,6 @@ struct DeviceTweaksView: View {
         } footer: {
             Text("Пишет LockScreenFootnote в SharedDeviceConfiguration.plist. Выключенный переключатель удаляет подпись. После Apply нажми Respring; если подпись не появилась — полностью перезагрузи устройство.")
         }
-        .oceanSection()
     }
 
     @ViewBuilder
@@ -255,7 +249,6 @@ struct DeviceTweaksView: View {
                         Text("Экспериментальные настройки. Перед применением сохраняется бэкап оригиналов.")
                     }
                 }
-        .oceanSection()
             }
         }
     }

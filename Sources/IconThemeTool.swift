@@ -66,14 +66,12 @@ struct IconThemeTool: View {
             } footer: {
                 Text("Нажми на тему, чтобы применить. Тема применяется только к установленным приложениям, а раскладка сначала сохраняется в бэкап.")
             }
-        .oceanSection()
 
             Section {
                 Toggle("Скрывать подписи у тематических иконок", isOn: $hideLabels)
             } footer: {
                 Text("Убирает название под каждой тематической иконкой. Действует на иконки, которые ты применяешь с этого момента; для уже применённых примени тему заново.")
             }
-        .oceanSection()
 
             Section {
                 Toggle("Пропускать Часы", isOn: $skipClock)
@@ -83,7 +81,6 @@ struct IconThemeTool: View {
             } footer: {
                 Text("Часы и Календарь анимируют свои иконки (секундная стрелка, текущая дата). Тема замораживает эту анимацию, поэтому по умолчанию они пропускаются.")
             }
-        .oceanSection()
 
             if !model.records.isEmpty {
                 Section("Тематические иконки") {
@@ -110,7 +107,6 @@ struct IconThemeTool: View {
                         .padding(.vertical, 3)
                     }
                 }
-        .oceanSection()
             }
 
             if model.hasLayoutBackup || !model.records.isEmpty {
@@ -138,7 +134,6 @@ struct IconThemeTool: View {
                         .disabled(model.busy)
                     }
                 }
-        .oceanSection()
             }
 
             Section {
@@ -171,9 +166,7 @@ struct IconThemeTool: View {
             } footer: {
                 Text("Сохрани весь домашний экран — включая текущую тему — и переключайся обратно в любой момент.")
             }
-        .oceanSection()
         }
-        .oceanScreen()
         .navigationTitle("Иконки")
         .navigationBarTitleDisplayMode(.inline)
         .task { await model.refreshApps() }
@@ -354,7 +347,6 @@ private struct IconThemeEditorSheet: View {
                         .font(.subheadline.monospaced())
                     TextField("Отображаемое имя", text: $title)
                 }
-        .oceanSection()
 
                 Section {
                     if let img = normalized {
@@ -461,16 +453,13 @@ private struct IconThemeEditorSheet: View {
                         Text("Перетаскивай для перемещения, щипком меняй масштаб.")
                     }
                 }
-        .oceanSection()
 
                 Section {
                     Toggle("Скрыть оригинал и заменить на месте", isOn: $hideOriginal)
                 } footer: {
                     Text("Переносит оригинальную иконку в Медиатеку и ставит пользовательскую иконку на её точное место на домашнем экране после обновления SpringBoard.")
                 }
-        .oceanSection()
             }
-        .oceanScreen()
             .navigationTitle("Новая иконка")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -573,7 +562,6 @@ private struct HomeScreenAppPickerSheet: View {
                     }
                 }
             }
-            .oceanScreen()
             .searchable(text: $query, prompt: "Поиск приложений или Bundle ID")
             .navigationTitle("Приложения на экране")
             .navigationBarTitleDisplayMode(.inline)

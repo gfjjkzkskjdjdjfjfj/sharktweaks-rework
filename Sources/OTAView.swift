@@ -77,7 +77,6 @@ struct OTAView: View {
                 }
                 .padding(.vertical, 4)
             }
-        .oceanSection()
 
             Section {
                 Toggle("Блокировать OTA-обновления", isOn: $model.wantBlock)
@@ -86,7 +85,6 @@ struct OTAView: View {
                 Text("Затрагивает com.apple.softwareupdateservicesd.plist и com.apple.MobileSoftwareUpdate.plist.")
                     .font(.footnote)
             }
-        .oceanSection()
 
             Section {
                 Toggle("Также использовать MobileGestalt", isOn: $model.useGestalt)
@@ -103,7 +101,6 @@ struct OTAView: View {
                 Text("Устанавливает флаги InternalBuild, InternalInstall и InternalSettings в кэш MobileGestalt. Для этого слоя нужна полная перезагрузка устройства. Бэкап сохраняется автоматически перед первым изменением — восстановить можно кнопкой «Восстановить оригиналы» в разделе Твики.")
                     .font(.footnote)
             }
-        .oceanSection()
 
             Section {
                 HStack {
@@ -121,9 +118,7 @@ struct OTAView: View {
             } header: {
                 Text("Текущий статус")
             }
-        .oceanSection()
         }
-        .oceanScreen()
         .navigationTitle("OTA обновления")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {

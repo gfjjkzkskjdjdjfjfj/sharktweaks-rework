@@ -28,7 +28,6 @@ struct LiquidGlassView: View {
             xSection
             applySection
         }
-        .oceanScreen()
         .navigationTitle("Liquid Glass")
         .navigationBarTitleDisplayMode(.inline)
         .overlay {
@@ -77,7 +76,6 @@ struct LiquidGlassView: View {
         } footer: {
             Text("Так уведомление и кнопки выглядят при выключенном Liquid Glass или включённом Solarium Fallback.")
         }
-        .oceanSection()
         .disabled(!model.ready || model.busy || xStore.busy)
     }
 
@@ -114,7 +112,6 @@ struct LiquidGlassView: View {
         } footer: {
             Text("hotd0g · /private/var/mobile/Library/Preferences/.GlobalPreferences.plist")
         }
-        .oceanSection()
     }
 
     private var warningSection: some View {
@@ -127,7 +124,6 @@ struct LiquidGlassView: View {
             }
             .padding(.vertical, 2)
         }
-        .oceanSection()
     }
 
     private var systemGlassSection: some View {
@@ -150,7 +146,6 @@ struct LiquidGlassView: View {
         } footer: {
             Text("Нативные переключатели Liquid Glass в .GlobalPreferences. Нажми «Применить», затем полностью перезагрузи устройство.")
         }
-        .oceanSection()
         .disabled(!model.ready || model.loading || model.busy || xStore.busy)
     }
 
@@ -168,7 +163,6 @@ struct LiquidGlassView: View {
             } header: {
                 Text("X (Twitter)")
             }
-        .oceanSection()
         case .needsAccess:
             Section {
                 Label("Нет доступа к контейнерам приложений", systemImage: "lock.trianglebadge.exclamationmark")
@@ -184,7 +178,6 @@ struct LiquidGlassView: View {
             } header: {
                 Text("X (Twitter)")
             }
-        .oceanSection()
         case .ready:
             Section {
                 if xStore.available {
@@ -225,7 +218,6 @@ struct LiquidGlassView: View {
                     Text("Полностью закрой X перед переключением, затем полностью перезагрузи устройство, чтобы система не записала старые значения обратно.")
                 }
             }
-        .oceanSection()
         }
     }
 
@@ -249,7 +241,6 @@ struct LiquidGlassView: View {
         } footer: {
             Text("После Apply полностью перезагрузи устройство (не Respring). Если выключаешь опции — перезагрузи сразу, не жди, иначе iOS может вернуть старые значения. Меняются только ключи Liquid Glass; остальные настройки не затрагиваются.")
         }
-        .oceanSection()
     }
 }
 

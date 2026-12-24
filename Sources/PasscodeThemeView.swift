@@ -71,7 +71,6 @@ struct PasscodeThemeView: View {
             applySection
             if !lastResult.isEmpty { resultSection }
         }
-        .oceanScreen()
         .navigationTitle("Passcode Changer")
         .navigationBarTitleDisplayMode(.inline)
         .disabled(busy)
@@ -188,7 +187,6 @@ struct PasscodeThemeView: View {
         } footer: {
             Text("Компактная сетка клавиатуры 3×4 в стиле Swiss Knife: выбранные PNG-цифры показываются в кружках с учётом масштаба. Ноль — по центру нижнего ряда.")
         }
-        .oceanSection()
     }
 
     private var systemSection: some View {
@@ -230,7 +228,6 @@ struct PasscodeThemeView: View {
         } footer: {
             Text("Ищет PNG-файлы клавиш 0–9 в /private/var/mobile/Library/Caches/TelephonyUI-10 (и 9/8). Если файлов нет — открой экран ввода пароля один раз и нажми «Повторить».")
         }
-        .oceanSection()
     }
 
     private var importSection: some View {
@@ -250,7 +247,6 @@ struct PasscodeThemeView: View {
         } footer: {
             Text("Архив должен содержать по одному изображению для каждой цифры 0–9 (например 0.png … 9.png или en-0-….png). Можно не импортировать архив, а назначить по одной PNG-картинке на каждую цифру ниже.")
         }
-        .oceanSection()
     }
 
     private var fontSection: some View {
@@ -296,7 +292,6 @@ struct PasscodeThemeView: View {
         } footer: {
             Text("Из .ttf/.otf создаются прозрачные PNG 150×150 с цифрами 0–9 по центру (размер шрифта по умолчанию 115 px). После генерации их можно поправить по одной цифре, применить сразу или сохранить в .passthm.")
         }
-        .oceanSection()
     }
 
     private var keysSection: some View {
@@ -320,7 +315,6 @@ struct PasscodeThemeView: View {
         } footer: {
             Text("Нажми на цифру и выбери PNG из Файлов или картинку из Фото. Для применения или экспорта в .passthm нужны все 10.")
         }
-        .oceanSection()
     }
 
     private func keyCell(_ digit: Int) -> some View {
@@ -376,7 +370,6 @@ struct PasscodeThemeView: View {
         } footer: {
             Text("Масштабирует картинку внутри каждой клавиши (0.1×–10×).")
         }
-        .oceanSection()
     }
 
     private var applySection: some View {
@@ -421,7 +414,6 @@ struct PasscodeThemeView: View {
         } footer: {
             Text("«Применить» заменит файлы TelephonyUI (оригиналы сохраняются в бэкап). «Конвертировать в .passthm» создаст архив с 0.png…9.png в Documents приложения — его можно установить/импортировать позже или поделиться. После применения нажми Respring или перезагрузи устройство.")
         }
-        .oceanSection()
     }
 
     private var resultSection: some View {
@@ -444,7 +436,6 @@ struct PasscodeThemeView: View {
         } header: {
             Text("Результат")
         }
-        .oceanSection()
     }
 
     // MARK: - Actions

@@ -111,15 +111,14 @@ struct IconiOS18View: View {
                     applyPack()
                 } label: {
                     Label("Вернуть иконки из iOS 18", systemImage: "arrow.down.app.fill")
+                        .fontWeight(.semibold)
                 }
-                .buttonStyle(OceanPrimaryButtonStyle())
                 .disabled(model.busy || packIcons.isEmpty)
             } header: {
                 Label("iOS 18", systemImage: "photo.on.rectangle")
             } footer: {
                 Text("Одной кнопкой применяет иконки стандартных приложений из iOS 18. Будут заменены только установленные приложения, остальные автоматически пропускаются. После применения нажми Respring (или перезагрузи устройство).")
             }
-        .oceanSection()
 
             if model.hasLayoutBackup || !model.records.isEmpty {
                 Section {
@@ -134,7 +133,6 @@ struct IconiOS18View: View {
                 } footer: {
                     Text("Удаляет все созданные ярлыки-иконки и возвращает оригинальную раскладку домашнего экрана из бэкапа, сохранённого перед первым изменением.")
                 }
-        .oceanSection()
             }
 
             Section {
@@ -169,9 +167,7 @@ struct IconiOS18View: View {
             } footer: {
                 Text("Полупрозрачные иконки соответствуют приложениям, которых нет на этом устройстве — они будут пропущены.")
             }
-        .oceanSection()
         }
-        .oceanScreen()
         .navigationTitle("Иконки iOS 18")
         .navigationBarTitleDisplayMode(.inline)
         .task {

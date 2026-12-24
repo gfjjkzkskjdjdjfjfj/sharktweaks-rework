@@ -266,7 +266,6 @@ struct ThemeRepoBrowser: View {
                 } footer: {
                     Text("Вставь URL JSON в формате Cowabunga или используй встроенный репозиторий.")
                 }
-        .oceanSection()
 
                 if let error { Text(error).foregroundStyle(.red) }
 
@@ -285,7 +284,6 @@ struct ThemeRepoBrowser: View {
                     } header: {
                         Label("Сохранённые", systemImage: "tray.full")
                     }
-        .oceanSection()
                 }
 
                 Section {
@@ -299,9 +297,7 @@ struct ThemeRepoBrowser: View {
                 } header: {
                     Text("Онлайн")
                 }
-        .oceanSection()
             }
-        .oceanScreen()
             .navigationTitle("Темы иконок")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
