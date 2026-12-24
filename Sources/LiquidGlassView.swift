@@ -6,7 +6,6 @@ import SwiftUI
 
 struct LiquidGlassView: View {
     @StateObject private var model = LiquidGlassModel()
-    @StateObject private var xStore = XGlassModel()
     @State private var confirmRestore = false
 
     private var disableGlassBinding: Binding<Bool> {
@@ -25,15 +24,13 @@ struct LiquidGlassView: View {
             accessSection
             warningSection
             systemGlassSection
-            xSection
             applySection
         }
         .navigationTitle("Liquid Glass")
         .navigationBarTitleDisplayMode(.inline)
         .overlay {
-            if model.busy || xStore.busy {
-                let title = model.busy ? model.busyTitle : xStore.busyTitle
-                ProgressView(title.isEmpty ? "Выполняется…" : title)
+            if model.busy {
+                ProgressView(model.busyTitle.isEmpty ? "Выполняется…" : model.busyTitle)
                     .padding()
                     .background(.ultraThinMaterial)
                     .cornerRadius(12)
@@ -41,7 +38,6 @@ struct LiquidGlassView: View {
         }
         .task {
             await model.load()
-            await xStore.bootstrap()
         }
         .confirmationDialog("Восстановить оригинальные значения Liquid Glass?", isPresented: $confirmRestore, titleVisibility: .visible) {
             Button("Восстановить", role: .destructive) {
@@ -52,15 +48,14 @@ struct LiquidGlassView: View {
             Text("Будут возвращены только те ключи Liquid Glass, которые менял SharkTweaks. Остальные настройки не затрагиваются.")
         }
         .alert("Liquid Glass", isPresented: Binding(
-            get: { model.alertMessage != nil || xStore.alertMessage != nil },
-            set: { if !$0 { model.alertMessage = nil; xStore.alertMessage = nil } }
+            get: { model.alertMessage != nil },
+            set: { if !$0 { model.alertMessage = nil } }
         )) {
             Button("OK", role: .cancel) {
                 model.alertMessage = nil
-                xStore.alertMessage = nil
             }
         } message: {
-            Text(xStore.alertMessage ?? model.alertMessage ?? "")
+            Text(model.alertMessage ?? "")
         }
     }
 
@@ -76,7 +71,7 @@ struct LiquidGlassView: View {
         } footer: {
             Text("Так уведомление и кнопки выглядят при выключенном Liquid Glass или включённом Solarium Fallback.")
         }
-        .disabled(!model.ready || model.busy || xStore.busy)
+        .disabled(!model.ready || model.busy)
     }
 
     private var accessSection: some View {
@@ -100,7 +95,7 @@ struct LiquidGlassView: View {
                     Button("Повторить") {
                         Task { await model.load() }
                     }
-                    .disabled(model.busy || xStore.busy)
+                    .disabled(model.busy)
                 }
             } else {
                 Label("Доступ к .GlobalPreferences: чтение и запись OK", systemImage: "checkmark.circle.fill")
@@ -146,79 +141,7 @@ struct LiquidGlassView: View {
         } footer: {
             Text("Нативные переключатели Liquid Glass в .GlobalPreferences. Нажми «Применить», затем полностью перезагрузи устройство.")
         }
-        .disabled(!model.ready || model.loading || model.busy || xStore.busy)
-    }
-
-    @ViewBuilder
-    private var xSection: some View {
-        switch xStore.phase {
-        case .idle, .checking:
-            Section {
-                HStack(spacing: 10) {
-                    ProgressView()
-                    Text("Проверка настроек X…")
-                        .font(.footnote)
-                        .foregroundColor(.secondary)
-                }
-            } header: {
-                Text("X (Twitter)")
-            }
-        case .needsAccess:
-            Section {
-                Label("Нет доступа к контейнерам приложений", systemImage: "lock.trianglebadge.exclamationmark")
-                    .font(.footnote)
-                    .foregroundColor(.orange)
-                Text("Сначала нажми Try → hotd0g (при необходимости выбери Carrier Folder), затем повтори проверку.")
-                    .font(.caption)
-                    .foregroundColor(.secondary)
-                Button("Проверить снова") {
-                    Task { await xStore.bootstrap() }
-                }
-                .disabled(xStore.busy || model.busy)
-            } header: {
-                Text("X (Twitter)")
-            }
-        case .ready:
-            Section {
-                if xStore.available {
-                    Toggle(isOn: Binding(
-                        get: { xStore.enabled },
-                        set: { value in Task { await xStore.setEnabled(value) } }
-                    )) {
-                        HStack(spacing: 12) {
-                            Image(systemName: "xmark")
-                                .font(.system(size: 15, weight: .semibold))
-                                .foregroundColor(.primary)
-                                .frame(width: 28, height: 28)
-                                .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 7, style: .continuous))
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text(xStore.name)
-                                if !xStore.detail.isEmpty {
-                                    Text(xStore.detail)
-                                        .font(.caption)
-                                        .foregroundColor(.secondary)
-                                }
-                            }
-                        }
-                    }
-                    .disabled(xStore.busy || model.busy)
-                } else {
-                    Text("X не найден или в него ещё не входили.")
-                        .font(.footnote)
-                        .foregroundColor(.secondary)
-                    Button("Проверить снова") {
-                        Task { await xStore.bootstrap() }
-                    }
-                    .disabled(xStore.busy || model.busy)
-                }
-            } header: {
-                Text("X (Twitter)")
-            } footer: {
-                if xStore.available {
-                    Text("Полностью закрой X перед переключением, затем полностью перезагрузи устройство, чтобы система не записала старые значения обратно.")
-                }
-            }
-        }
+        .disabled(!model.ready || model.loading || model.busy)
     }
 
     private var applySection: some View {
@@ -228,14 +151,14 @@ struct LiquidGlassView: View {
             } label: {
                 Label("Применить", systemImage: "checkmark.circle")
             }
-            .disabled(!model.ready || model.busy || xStore.busy || !model.isDirty)
+            .disabled(!model.ready || model.busy || !model.isDirty)
 
             Button(role: .destructive) {
                 confirmRestore = true
             } label: {
                 Label("Восстановить оригиналы", systemImage: "arrow.uturn.backward")
             }
-            .disabled(!model.ready || model.busy || xStore.busy || !model.hasBackup)
+            .disabled(!model.ready || model.busy || !model.hasBackup)
         } header: {
             Text("Применение")
         } footer: {
