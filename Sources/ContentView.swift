@@ -77,6 +77,11 @@ struct ContentView: View {
                         Label("Иконки", systemImage: "app.badge")
                     }
                     NavigationLink {
+                        IconiOS18View()
+                    } label: {
+                        Label("Иконки iOS 18", systemImage: "photo.on.rectangle")
+                    }
+                    NavigationLink {
                         WallpaperView()
                     } label: {
                         Label("Анимированные обои", systemImage: "photo.on.rectangle.angled")

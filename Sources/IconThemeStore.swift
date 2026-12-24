@@ -767,7 +767,7 @@ final class IconThemeModel: ObservableObject {
     }
 
     /// Serialize writes to the same layouts. Stop on failure and keep earlier records restorable.
-    func applyBatch(_ icons: [IconImport], hideOriginal: Bool) async {
+    func applyBatch(_ icons: [IconImport], hideOriginal: Bool, requireInstalled: Bool = false) async {
         guard !busy, !icons.isEmpty else { return }
         busy = true
         log = []
@@ -776,13 +776,20 @@ final class IconThemeModel: ObservableObject {
 
         // Only theme apps that are actually installed, so a large theme does not
         // create WebClips for apps the user does not own. If the install list is
-        // unavailable, fall open and apply everything.
+        // unavailable, fall open and apply everything (unless the caller requires
+        // an installed-only result, e.g. the bundled iOS 18 stock icon pack).
         let installed = await Task.detached(priority: .userInitiated) {
             IconThemeStore.installedBundleIDs()
         }.value
         var targets: [IconImport]
         var skipped = 0
         if installed.isEmpty {
+            if requireInstalled {
+                busy = false
+                log = collector.snapshot
+                alertMessage = "Не удалось определить установленные приложения (нужен доступ hotd0g к IconState.plist). Ничего не применено."
+                return
+            }
             targets = icons
         } else {
             targets = icons.filter { installed.contains($0.id) }
