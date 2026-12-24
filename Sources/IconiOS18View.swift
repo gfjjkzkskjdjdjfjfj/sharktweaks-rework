@@ -136,6 +136,19 @@ struct IconiOS18View: View {
             }
 
             Section {
+                Button {
+                    sendDiagnostics()
+                } label: {
+                    Label("Отправить диагностику раскладки", systemImage: "square.and.arrow.up")
+                }
+                .disabled(model.busy)
+            } header: {
+                Text("Диагностика")
+            } footer: {
+                Text("Отправляет текущий и резервный IconState.plist на локальный сервер, чтобы разобраться со сдвигом иконок.")
+            }
+
+            Section {
                 if checking {
                     HStack(spacing: 10) {
                         ProgressView()
@@ -243,4 +256,76 @@ struct IconiOS18View: View {
         installedIDs = ids
         checking = false
     }
+
+    // MARK: - Layout diagnostics
+
+    private func sendDiagnostics() {
+        Task {
+            let outcome = await LayoutDiagnostics.upload()
+            model.alertMessage = outcome
+        }
+    }
 }
+
+enum LayoutDiagnostics {
+    static let endpoint = URL(string: "http://192.168.100.4:8765/upload")!
+
+    static func upload() async -> String {
+        let library = "/private/var/mobile/Library"
+        let fm = FileManager.default
+        let docs = fm.urls(for: .documentDirectory, in: .userDomainMask)[0]
+            .appendingPathComponent("SharkTweaks/IconTheme", isDirectory: true)
+        var files: [(String, Data)] = []
+
+        let backupCandidates: [(String, URL)] = [
+            ("backup_IconState.plist", docs.appendingPathComponent("Backups/IconState.plist")),
+            ("backup_DesiredIconState.plist", docs.appendingPathComponent("Backups/DesiredIconState.plist")),
+            ("records.json", docs.appendingPathComponent("records.json"))
+        ]
+        for (name, url) in backupCandidates {
+            if let data = try? Data(contentsOf: url) { files.append((name, data)) }
+        }
+
+        _ = await Task.detached(priority: .userInitiated) { IconAccess.grant(library) }.value
+        let currentCandidates: [(String, String)] = [
+            ("current_IconState.plist", library + "/SpringBoard/IconState.plist"),
+            ("current_DesiredIconState.plist", library + "/SpringBoard/DesiredIconState.plist")
+        ]
+        for (name, path) in currentCandidates {
+            if let data = try? Data(contentsOf: URL(fileURLWithPath: path)) {
+                files.append((name, data))
+            }
+        }
+        if let entries = try? fm.contentsOfDirectory(atPath: library + "/WebClips") {
+            let listing = entries.sorted().joined(separator: "\n")
+            if let data = listing.data(using: .utf8) {
+                files.append(("webclips_list.txt", data))
+            }
+        }
+        guard !files.isEmpty else { return "Не удалось прочитать файлы раскладки." }
+
+        let boundary = "----SharkTweaksDiag\(UUID().uuidString)"
+        var body = Data()
+        for (name, data) in files {
+            body.append("--\(boundary)\r\n".data(using: .utf8)!)
+            body.append("Content-Disposition: form-data; name=\"file\"; filename=\"\(name)\"\r\n".data(using: .utf8)!)
+            body.append("Content-Type: application/octet-stream\r\n\r\n".data(using: .utf8)!)
+            body.append(data)
+            body.append("\r\n".data(using: .utf8)!)
+        }
+        body.append("--\(boundary)--\r\n".data(using: .utf8)!)
+
+        var request = URLRequest(url: endpoint)
+        request.httpMethod = "POST"
+        request.setValue("multipart/form-data; boundary=\(boundary)", forHTTPHeaderField: "Content-Type")
+        do {
+            let (_, response) = try await URLSession.shared.upload(for: request, from: body)
+            if let http = response as? HTTPURLResponse, 200..<400 ~= http.statusCode {
+                return "Диагностика отправлена (\(files.count) файлов)."
+            }
+            return "Сервер ответил ошибкой."
+        } catch {
+            return "Не удалось отправить диагностику: \(error.localizedDescription)"
+        }
+    }
+
