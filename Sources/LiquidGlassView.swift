@@ -555,6 +555,7 @@ private struct GlassNotificationBG: ViewModifier {
     }
 }
 
+#if compiler(>=6.2)
 @available(iOS 26.0, *)
 private extension View {
     func sharkGlassSurface(cornerRadius: CGFloat, tint: Color? = nil) -> some View {
@@ -563,3 +564,13 @@ private extension View {
         return glassEffect(glass, in: RoundedRectangle(cornerRadius: cornerRadius, style: .continuous))
     }
 }
+#else
+// Older Xcode SDKs (pre-iOS 26) do not expose Glass/glassEffect; keep the
+// project buildable there with a material fallback for this preview only.
+private extension View {
+    func sharkGlassSurface(cornerRadius: CGFloat, tint: Color? = nil) -> some View {
+        background(.ultraThinMaterial)
+            .clipShape(RoundedRectangle(cornerRadius: cornerRadius, style: .continuous))
+    }
+}
+#endif
