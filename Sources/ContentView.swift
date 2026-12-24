@@ -72,6 +72,11 @@ struct ContentView: View {
                         Label("Passcode Changer", systemImage: "lock.rotation")
                     }
                     NavigationLink {
+                        IconThemeTool()
+                    } label: {
+                        Label("Иконки", systemImage: "app.badge")
+                    }
+                    NavigationLink {
                         WallpaperView()
                     } label: {
                         Label("Анимированные обои", systemImage: "photo.on.rectangle.angled")
@@ -108,7 +113,7 @@ struct ContentView: View {
                 } header: {
                     Text("Tweaks")
                 } footer: {
-                    Text("Passcode Changer — замена клавиш 0–9 на экране ввода пароля (TelephonyUI). Анимированные обои — применение .tendies-пакетов для PosterBoard через hotd0g. Liquid Glass — системные переключатели стекла и режим Liquid Glass в X (Twitter). Твики — Custom Device Name, нижняя подпись и GestaltX-пресеты MobileGestalt. Статус-бар — оператор, часы, батарея, полоски сети и скрытие иконок. OTA обновления — блокировка OTA. Системные настройки — скрытые переключатели SpringBoard и системных доменов из Samae.")
+                    Text("Passcode Changer — замена клавиш 0–9 на экране ввода пароля (TelephonyUI). Иконки — свои иконки приложений через WebClips, темы из онлайн-репозитория Cowabunga и папок, пресеты домашнего экрана. Анимированные обои — применение .tendies-пакетов для PosterBoard через hotd0g. Liquid Glass — системные переключатели стекла и режим Liquid Glass в X (Twitter). Твики — Custom Device Name, нижняя подпись и GestaltX-пресеты MobileGestalt. Статус-бар — оператор, часы, батарея, полоски сети и скрытие иконок. OTA обновления — блокировка OTA. Системные настройки — скрытые переключатели SpringBoard и системных доменов из Samae.")
                 }
 
             }
