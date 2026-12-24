@@ -22,6 +22,7 @@ struct SpringBoardCatalogView: View {
                     .font(.caption)
                     .foregroundColor(.secondary)
             }
+        .oceanSection()
 
             ForEach(groups, id: \.self) { group in
                 Section {
@@ -54,6 +55,7 @@ struct SpringBoardCatalogView: View {
                             .font(.headline)
                     }
                 }
+        .oceanSection()
             }
 
             Section {
@@ -65,6 +67,7 @@ struct SpringBoardCatalogView: View {
             } footer: {
                 Text("Если твик не сработал после Apply: примени его, открой «Уменьшение движения», включи и выключи его, затем перезагрузи устройство.")
             }
+        .oceanSection()
 
             if model.hasBackup(for: domains) {
                 Section {
@@ -75,8 +78,10 @@ struct SpringBoardCatalogView: View {
                     }
                     .disabled(model.busy)
                 }
+        .oceanSection()
             }
         }
+        .oceanScreen()
         .navigationTitle(title)
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {

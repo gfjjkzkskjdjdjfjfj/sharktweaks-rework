@@ -81,6 +81,7 @@ struct IconBatchView: View {
                 } footer: {
                     Text("Выбери онлайн-тему, папку с файлами по Bundle ID (например com.apple.Maps-large.png) или отдельные PNG. Проверь названия перед применением.")
                 }
+        .oceanSection()
                 if let failure {
                     Text(failure).foregroundStyle(.red)
                 }
@@ -97,6 +98,7 @@ struct IconBatchView: View {
                     icons.remove(atOffsets: offsets)
                 }
             }
+        .oceanScreen()
             .navigationTitle("Импорт темы иконок")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {

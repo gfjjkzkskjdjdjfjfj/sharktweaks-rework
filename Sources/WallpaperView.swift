@@ -184,6 +184,7 @@ struct WallpaperCatalogView: View {
                     List {
                         if let error = model.errorMessage {
                             Section { Text(error).font(.footnote).foregroundColor(.red) }
+        .oceanSection()
                         }
                         Section {
                             ForEach(filtered) { item in
@@ -248,7 +249,9 @@ struct WallpaperCatalogView: View {
                         } footer: {
                             Text("Нажми на стрелку, чтобы скачать .tendies в список «Готово к применению». Потом вернись и нажми «Применить обои».")
                         }
+        .oceanSection()
                     }
+            .oceanScreen()
                     .searchable(text: $query, prompt: "Поиск обоев")
                     .refreshable { await model.load() }
                 }
@@ -313,6 +316,7 @@ struct WallpaperView: View {
             } footer: {
                 Text("Файлы .tendies — это пакеты анимированных обоев для PosterBoard. Можно импортировать свои файлы из Файлов или скачать из каталога.")
             }
+        .oceanSection()
 
             Section {
                 if imports.files.isEmpty {
@@ -359,6 +363,7 @@ struct WallpaperView: View {
             } footer: {
                 Text("Рекомендуется применять не больше 5 пакетов за раз. После применения открой приложение «Постеры»/выбор обоев (PosterBoard), выбери новую оболочку; если её нет — закрой PosterBoard из свитчера приложений и открой заново.")
             }
+        .oceanSection()
 
             Section {
                 if installed.isEmpty {
@@ -395,7 +400,9 @@ struct WallpaperView: View {
             } footer: {
                 Text("Удаляются только обои, установленные через SharkTweaks (по списку установленных). Системные и установленные другими приложениями не затрагиваются.")
             }
+        .oceanSection()
         }
+        .oceanScreen()
         .navigationTitle("Анимированные обои")
         .navigationBarTitleDisplayMode(.inline)
         .disabled(busy)

@@ -20,6 +20,7 @@ struct StatusBarView: View {
             }
             resetSection
         }
+        .oceanScreen()
         .navigationTitle("Статус-бар")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
@@ -106,6 +107,7 @@ struct StatusBarView: View {
         } footer: {
             Text("Подменяет название сотовой сети в статус-баре. Вторая SIM показывается только на устройствах с двумя SIM.")
         }
+        .oceanSection()
     }
 
     private var clockSection: some View {
@@ -118,6 +120,7 @@ struct StatusBarView: View {
         } header: {
             Text("Часы")
         }
+        .oceanSection()
     }
 
     private var batterySection: some View {
@@ -131,6 +134,7 @@ struct StatusBarView: View {
         } header: {
             Text("Батарея")
         }
+        .oceanSection()
     }
 
     private var barsSection: some View {
@@ -156,6 +160,7 @@ struct StatusBarView: View {
         } header: {
             Text("Индикаторы сети")
         }
+        .oceanSection()
     }
 
     private var hideIconsSection: some View {
@@ -170,6 +175,7 @@ struct StatusBarView: View {
         } header: {
             Text("Скрыть иконки")
         }
+        .oceanSection()
     }
 
     private var resetSection: some View {
@@ -189,6 +195,7 @@ struct StatusBarView: View {
         } footer: {
             Text("Сброс полностью удаляет файл override, и iOS возвращает настоящий статус-бар. На iOS 27 после восстановления или сброса перезагрузи устройство сразу, без Respring.")
         }
+        .oceanSection()
     }
 }
 
@@ -248,6 +255,7 @@ private struct StatusPresetsView: View {
         } footer: {
             Text("Выбери пресет или сбрось пункт, затем нажми «Применить».")
         }
+        .oceanSection()
         .disabled(model.busy)
         .alert("Сохранить текущий пресет", isPresented: $naming) {
             TextField("Название пресета", text: $name)
