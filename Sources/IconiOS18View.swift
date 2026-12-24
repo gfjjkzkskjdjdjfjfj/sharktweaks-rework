@@ -230,7 +230,7 @@ struct IconiOS18View: View {
             return
         }
         Task {
-            await model.applyBatch(icons, hideOriginal: true, requireInstalled: true)
+            await model.applyStockPack(icons)
             await refreshInstalled()
         }
     }

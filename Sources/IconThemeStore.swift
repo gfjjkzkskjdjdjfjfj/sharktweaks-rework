@@ -269,6 +269,147 @@ final class IconThemeStore {
         return record
     }
 
+    // MARK: - Stock Icon Pack (atomic, original positions)
+
+    /// Applies a bundled stock icon pack in one pass. The layout is rebuilt from
+    /// the untouched first backup (never from the live file), every target is
+    /// swapped in place, and apps that are not actually on the Home Screen /
+    /// Dock are skipped. This keeps the exact original icon positions instead
+    /// of letting SpringBoard re-flow partially edited layouts.
+    @discardableResult
+    func applyStockPack(_ icons: [IconImport], hideLabel: Bool = false,
+                        log: (String) -> Void) throws -> (applied: Int, skipped: Int) {
+        try IconAccess.require(libraryRoot)
+        try backupIconStateIfNeeded(log)
+
+        guard let primaryBackupData = try StoredFile.readIfPresent(iconStateBackupURL) else {
+            throw IconThemeError.io("Нет бэкапа IconState для применения пака.")
+        }
+        let primaryOriginal = try StoredFile.dictionary(primaryBackupData, at: iconStateBackupURL)
+        let desiredBackupData = try StoredFile.readIfPresent(desiredIconStateBackupURL)
+        let desiredOriginal = try desiredBackupData.map {
+            try StoredFile.dictionary($0, at: desiredIconStateBackupURL)
+        }
+
+        try ensureDirectory(webClipsDir)
+        do {
+            try IconAccess.require(webClipsDir)
+        } catch {
+            log("direct WebClips grant failed (\(error.localizedDescription)), using Library lease")
+        }
+
+        var records = try readRecords()
+        let packIDs = Set(icons.map(\.id))
+        var appliedRecords: [ThemedIconRecord] = []
+        var skipped = 0
+        var usedClipIDs = Set<String>()
+
+        for icon in icons {
+            let bundle = icon.id
+            guard IconLayout.contains(bundle, in: primaryOriginal) else {
+                skipped += 1
+                log("skipped \(bundle): not on Home Screen")
+                continue
+            }
+            let existingIndex = records.firstIndex { $0.bundleID == bundle }
+            let previous = existingIndex.map { records[$0] }
+            let clip = previous?.webclipID ?? UUID().uuidString.replacingOccurrences(of: "-", with: "")
+            let clipDir = "\(webClipsDir)/\(clip).webclip"
+            let iconPath = "\(clipDir)/icon.png"
+            let infoPath = "\(clipDir)/Info.plist"
+
+            try ensureDirectory(clipDir)
+            try writeRawFile(iconPath, data: icon.png)
+
+            let info: [String: Any] = [
+                "ApplicationBundleIdentifier": bundle,
+                "IsAppClip": false,
+                "FullScreen": true,
+                "ContentMode": "UIWebClipContentModeRecommended",
+                "Title": hideLabel ? "" : icon.title,
+                "IconIsPrecomposed": true,
+                "RemovalDisallowed": false
+            ]
+            guard let infoData = try? PropertyListSerialization.data(fromPropertyList: info, format: .binary, options: 0) else {
+                throw IconThemeError.io("Не удалось закодировать Info.plist веб-клипа")
+            }
+            try writeRawFile(infoPath, data: infoData)
+
+            var record = ThemedIconRecord(
+                id: previous?.id ?? UUID(),
+                bundleID: bundle,
+                webclipID: clip,
+                title: icon.title,
+                hideOriginal: true,
+                createdAt: Date(),
+                replacedLayouts: []
+            )
+            appliedRecords.append(record)
+            usedClipIDs.insert(clip)
+            saveThumbnail(icon.png, webclipID: clip)
+            log("prepared \(clip).webclip → \(bundle)")
+        }
+
+        // Rebuild both layouts from the original backup snapshot. Apply the new
+        // stock records in place, then re-apply any unrelated themed records so
+        // custom icons from the "Иконки" screen are not lost.
+        var editedPrimary = primaryOriginal
+        var editedDesired = desiredOriginal
+
+        for index in appliedRecords.indices {
+            let rec = appliedRecords[index]
+            var names: [String] = []
+            if IconLayout.update(&editedPrimary, bundle: rec.bundleID, clip: rec.webclipID,
+                                 wasReplaced: false, hideOriginal: true) {
+                names.append("IconState.plist")
+            }
+            if editedDesired != nil,
+               IconLayout.update(&editedDesired!, bundle: rec.bundleID, clip: rec.webclipID,
+                                 wasReplaced: false, hideOriginal: true) {
+                names.append("DesiredIconState.plist")
+            }
+            appliedRecords[index].replacedLayouts = names
+        }
+
+        let appliedBundleIDs = Set(appliedRecords.map(\.bundleID))
+        var keptOtherRecords: [ThemedIconRecord] = []
+        for var rec in records where !packIDs.contains(rec.bundleID) {
+            var names: [String] = []
+            if IconLayout.update(&editedPrimary, bundle: rec.bundleID, clip: rec.webclipID,
+                                 wasReplaced: false, hideOriginal: rec.hideOriginal) {
+                names.append("IconState.plist")
+            }
+            if editedDesired != nil,
+               IconLayout.update(&editedDesired!, bundle: rec.bundleID, clip: rec.webclipID,
+                                 wasReplaced: false, hideOriginal: rec.hideOriginal) {
+                names.append("DesiredIconState.plist")
+            }
+            rec.replacedLayouts = names
+            keptOtherRecords.append(rec)
+        }
+
+        let primaryOut = try PropertyListSerialization.data(fromPropertyList: editedPrimary, format: .binary, options: 0)
+        try writeRawFile(iconStatePath, data: primaryOut)
+        log("wrote IconState.plist from original backup")
+
+        if let desired = editedDesired {
+            let desiredOut = try PropertyListSerialization.data(fromPropertyList: desired, format: .binary, options: 0)
+            try writeRawFile(desiredIconStatePath, data: desiredOut)
+            log("wrote DesiredIconState.plist from original backup")
+        }
+
+        // Remove pack WebClips that were skipped this time (e.g. app moved off
+        // the Home Screen); unrelated custom icons are kept.
+        for rec in records where packIDs.contains(rec.bundleID) && !appliedBundleIDs.contains(rec.bundleID) {
+            try? removeWebClipDirectory("\(webClipsDir)/\(rec.webclipID).webclip")
+            removeThumbnail(webclipID: rec.webclipID)
+        }
+
+        let merged = appliedRecords + keptOtherRecords
+        try saveRecords(merged)
+        return (appliedRecords.count, skipped)
+    }
+
     // MARK: - Restore Single / All
 
     func restore(_ record: ThemedIconRecord, log: (String) -> Void) throws {
@@ -841,6 +982,37 @@ final class IconThemeModel: ObservableObject {
             offerRespring = true
             let note = skipped > 0 ? "Применено иконок: \(completed); пропущено неустановленных: \(skipped). " : ""
             alertMessage = note + "Пользовательские иконки применены. Обнови SpringBoard, чтобы увидеть их на домашнем экране."
+        }
+    }
+
+    func applyStockPack(_ icons: [IconImport]) async {
+        guard !busy, !icons.isEmpty else { return }
+        busy = true
+        log = []
+        offerRespring = false
+        let collector = LineCollector(tag: "icons18")
+        let hideLabel = UserDefaults.standard.bool(forKey: IconThemeStore.hideLabelsDefaultsKey)
+        let result: Result<(applied: Int, skipped: Int), Error> = await Task.detached(priority: .userInitiated) {
+            do {
+                let outcome = try IconThemeStore.shared.applyStockPack(
+                    icons, hideLabel: hideLabel, log: { collector.add($0) }
+                )
+                return .success(outcome)
+            } catch {
+                collector.add("❌ \(error.localizedDescription)")
+                return .failure(error)
+            }
+        }.value
+        await refreshApps()
+        busy = false
+        log = collector.snapshot
+        switch result {
+        case .success(let outcome):
+            offerRespring = true
+            alertMessage = "Иконки iOS 18 применены: \(outcome.applied). Пропущено (нет на домашнем экране): \(outcome.skipped). Обнови SpringBoard, чтобы увидеть результат."
+        case .failure(let error):
+            offerRespring = false
+            alertMessage = "Ошибка: " + error.localizedDescription
         }
     }
 
