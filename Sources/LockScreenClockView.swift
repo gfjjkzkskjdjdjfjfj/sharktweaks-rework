@@ -170,22 +170,44 @@ enum LockScreenClockManager {
         return (out, count)
     }
 
-    private static func hidePatched(_ original: Data) -> (Data, Int) {
-        // NSKeyedArchiver stores UIColor alpha/white components as 4-byte floats
-        // (marker 0x22 + big-endian Float32). The vibrant material clock uses
-        // UIWhite 1.0 and UIAlpha 0.5 in both the outer archive and the nested
-        // colorData archive. Turn every 0.5 alpha into 0.0 and update NSWhite.
-        let half = Data([0x22, 0x3F, 0x00, 0x00, 0x00])
-        let zero = Data([0x22, 0x00, 0x00, 0x00, 0x00])
-        let (step1, c1) = replaceAll(original, pattern: half, replacement: zero)
-        let (step2, c2) = replaceAll(step1, pattern: Data("1 0.5".utf8), replacement: Data("1 0.0".utf8))
-        return (step2, c1 + c2)
+    private static func shiftOffscreen(_ original: Data) -> (Data, Int, Double) {
+        // Binary plists store 8-byte doubles as marker 0x23 followed by big-endian
+        // IEEE-754 bytes. preferredTimeMaxY / preferredTimeMaxYPortrait are the
+        // only fractional value stored twice (one for the root title config and
+        // one for the adaptive portrait config); weight is > 1 and frostLevel is
+        // a single 0.75. Move that Y limit above the screen.
+        var counts: [UInt64: Int] = [:]
+        var i = 0
+        let bytes = [UInt8](original)
+        while i + 9 <= bytes.count {
+            if bytes[i] == 0x23 {
+                var bits: UInt64 = 0
+                for j in 1...8 { bits = (bits << 8) | UInt64(bytes[i + j]) }
+                let value = Double(bitPattern: bits)
+                if value > 0 && value < 0.99 && value != 0.75 && value.isFinite {
+                    counts[bits, default: 0] += 1
+                }
+            }
+            i += 1
+        }
+        guard let chosen = counts.filter({ $0.value >= 2 }).max(by: { $0.value < $1.value }) else {
+            return (original, 0, 0)
+        }
+        var patched = original
+        let target = Data([0x23]) + withUnsafeBytes(of: (-0.35).bitPattern.bigEndian) { Data($0) }
+        // replace every occurrence of the chosen double's encoded bytes
+        var pattern = Data([0x23])
+        var bitsBE = chosen.key.bigEndian
+        pattern.append(Data(bytes: &bitsBE, count: 8))
+        let (out, count) = replaceAll(original, pattern: pattern, replacement: target)
+        patched = out
+        return (patched, count, Double(bitPattern: chosen.key))
     }
 
     static func hideActiveClock() throws -> String {
         let active = try findActiveLockScreen()
         let original = try Data(contentsOf: active.titlePath)
-        let (patched, patches) = hidePatched(original)
+        let (patched, patches, oldValue) = shiftOffscreen(original)
         guard patches > 0 else { throw LockScreenClockError.unsupportedFormat }
 
         try fm.createDirectory(at: baseDir, withIntermediateDirectories: true)
@@ -206,7 +228,7 @@ enum LockScreenClockManager {
         guard check == patched else {
             throw LockScreenClockError.io("запись не подтвердилась после чтения")
         }
-        return "Часы на экране блокировки скрыты (конфиг \(active.configID.prefix(8))…, изменений: \(patches)). Нажми Respring; если не сработало — перезагрузи устройство."
+        return "Часы сдвинуты за экран (конфиг \(active.configID.prefix(8))…, Y: \(String(format: "%.3f", oldValue)) → -0.350). Нажми Respring; если не сработало — перезагрузи устройство."
     }
 
     static func restoreClocks() throws -> Int {
