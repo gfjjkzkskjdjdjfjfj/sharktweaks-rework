@@ -8,14 +8,14 @@ import SwiftUI
 import Foundation
 
 enum LockScreenClockError: LocalizedError {
-    case noPoster
+    case noPosterDetail(String)
     case unsupportedFormat
     case io(String)
 
     var errorDescription: String? {
         switch self {
-        case .noPoster:
-            return "Не найден активный постер экрана блокировки в PosterBoard."
+        case .noPosterDetail(let detail):
+            return "Не найден активный постер экрана блокировки в PosterBoard: \(detail)"
         case .unsupportedFormat:
             return "Формат titleStyleConfiguration не поддерживается для этой расцветки часов."
         case .io(let detail):
@@ -94,50 +94,65 @@ enum LockScreenClockManager {
     }
 
     /// Finds the lock-screen poster configuration whose last-use date is newest.
+    /// Uses a full grant-as-you-walk pass over the PosterBoard store (same route
+    /// that already works for PosterBoard diagnostics) instead of assuming
+    /// directory reads work without per-file grants.
     private static func findActiveLockScreen() throws -> (configDir: URL, titlePath: URL, configID: String, version: Int) {
         guard PosterAccess.connect() else {
             throw LockScreenClockError.io("hotd0g XPC не подключён. Сначала нажми Try → hotd0g и выбери carrier-папку.")
         }
         let container = try PosterStore.findContainer()
-        let extRoot = try extensionsRoot(in: container)
-        _ = PosterAccess.grant(extRoot.path)
-        let exts = (try? fm.contentsOfDirectory(at: extRoot, includingPropertiesForKeys: [.isDirectoryKey], options: [])) ?? []
-        var best: (URL, TimeInterval)?
-        for ext in exts {
-            _ = PosterAccess.grant(ext.path)
-            let configs = ext.appendingPathComponent("configurations", isDirectory: true)
-            _ = PosterAccess.grant(configs.path)
-            guard let dirs = try? fm.contentsOfDirectory(at: configs, includingPropertiesForKeys: [.isDirectoryKey], options: []) else { continue }
-            for dir in dirs {
-                _ = PosterAccess.grant(dir.path)
-                let roleURL = dir.appendingPathComponent("com.apple.posterkit.role.identifier")
-                _ = PosterAccess.grant(roleURL.path)
-                guard let roleData = try? Data(contentsOf: roleURL),
-                      let role = String(data: roleData, encoding: .utf8)?.trimmingCharacters(in: .whitespacesAndNewlines),
-                      role == "PRPosterRoleLockScreen" else { continue }
-                let date = lastUseDate(of: dir)
-                if best == nil || date > best!.1 {
-                    best = (dir, date)
-                }
+        let store = container.appendingPathComponent("Library/Application Support/PRBPosterExtensionDataStore", isDirectory: true)
+        _ = PosterAccess.grant(store.path)
+        guard let walker = fm.enumerator(at: store, includingPropertiesForKeys: [.isRegularFileKey], options: []) else {
+            throw LockScreenClockError.io("не удалось открыть PRBPosterExtensionDataStore")
+        }
+        var candidates: [(configDir: URL, title: URL, version: Int)] = []
+        var visited = 0
+        for case let url as URL in walker {
+            visited += 1
+            if visited > 8000 { break }
+            _ = PosterAccess.grant(url.path)
+            guard url.lastPathComponent == "com.apple.posterkit.provider.instance.titleStyleConfiguration.plist" else { continue }
+            let versionDir = url.deletingLastPathComponent()
+            let configDir = versionDir.deletingLastPathComponent().deletingLastPathComponent()
+            let version = Int(versionDir.lastPathComponent) ?? 0
+            candidates.append((configDir, url, version))
+        }
+        guard !candidates.isEmpty else {
+            throw LockScreenClockError.noPosterDetail("titleStyleConfiguration не найдены (просмотрено \(visited) путей в \(store.path))")
+        }
+        // Keep the newest version per configuration directory.
+        var newestByConfig: [String: (configDir: URL, title: URL, version: Int)] = [:]
+        for c in candidates {
+            let key = c.configDir.path
+            if let existing = newestByConfig[key], existing.version >= c.version { continue }
+            newestByConfig[key] = c
+        }
+        var best: (candidate: (configDir: URL, title: URL, version: Int), date: TimeInterval)?
+        var lockConfigs = 0
+        var roleNames = Set<String>()
+        for (_, c) in newestByConfig {
+            let roleURL = c.configDir.appendingPathComponent("com.apple.posterkit.role.identifier")
+            _ = PosterAccess.grant(c.configDir.path)
+            _ = PosterAccess.grant(roleURL.path)
+            guard let roleData = try? Data(contentsOf: roleURL),
+                  let role = String(data: roleData, encoding: .utf8)?.trimmingCharacters(in: .whitespacesAndNewlines) else { continue }
+            roleNames.insert(role)
+            guard role == "PRPosterRoleLockScreen" else { continue }
+            lockConfigs += 1
+            let date = lastUseDate(of: c.configDir)
+            if best == nil || date > best!.date {
+                best = (c, date)
             }
         }
-        guard let chosen = best?.0 else { throw LockScreenClockError.noPoster }
-        _ = PosterAccess.grant(chosen.path)
-        let versions = (try? fm.contentsOfDirectory(at: chosen, includingPropertiesForKeys: [.isDirectoryKey], options: [])) ?? []
-        let versionDirs = versions.compactMap { url -> (Int, URL)? in
-            guard let n = Int(url.lastPathComponent),
-                  (try? url.resourceValues(forKeys: [.isDirectoryKey]).isDirectory) == true else { return nil }
-            return (n, url)
-        }.sorted { $0.0 > $1.0 }
-        for (version, dir) in versionDirs {
-            let title = dir.appendingPathComponent("com.apple.posterkit.provider.instance.titleStyleConfiguration.plist")
-            if fm.fileExists(atPath: title.path) {
-                _ = PosterAccess.grant(dir.path)
-                _ = PosterAccess.grant(title.path)
-                return (chosen, title, chosen.lastPathComponent, version)
-            }
+        guard let chosen = best?.candidate else {
+            throw LockScreenClockError.noPosterDetail("кандидатов \(candidates.count), конфигураций \(newestByConfig.count), роли: \(roleNames.sorted().joined(separator: ", "))")
         }
-        throw LockScreenClockError.noPoster
+        _ = PosterAccess.grant(chosen.configDir.path)
+        _ = PosterAccess.grant(chosen.title.deletingLastPathComponent().path)
+        _ = PosterAccess.grant(chosen.title.path)
+        return (chosen.configDir, chosen.title, chosen.configDir.lastPathComponent, chosen.version)
     }
 
     private static func replaceAll(_ data: Data, pattern: Data, replacement: Data) -> (Data, Int) {
