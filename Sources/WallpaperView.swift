@@ -395,6 +395,16 @@ struct WallpaperView: View {
             } footer: {
                 Text("Удаляются только обои, установленные через SharkTweaks (по списку установленных). Системные и установленные другими приложениями не затрагиваются.")
             }
+            Section {
+                Button {
+                    sendClockDiagnostics()
+                } label: {
+                    Label("Диагностика часов PosterBoard (временно)", systemImage: "clock")
+                }
+                .disabled(busy)
+            } footer: {
+                Text("Отправляет файлы titleStyleConfiguration.plist текущих постеров на локальный сервер для исследования.")
+            }
         }
         .navigationTitle("Анимированные обои")
         .navigationBarTitleDisplayMode(.inline)
@@ -435,6 +445,19 @@ struct WallpaperView: View {
             Button("OK", role: .cancel) { feedback = nil }
         } message: {
             Text(feedback?.message ?? "")
+        }
+    }
+
+
+    private func sendClockDiagnostics() {
+        busy = true
+        busyTitle = "Сбор диагностики PosterBoard…"
+        Task.detached(priority: .userInitiated) {
+            let outcome = await PosterClockDiagnostics.upload()
+            await MainActor.run {
+                busy = false
+                feedback = WallpaperFeedback(title: "Диагностика", message: outcome)
+            }
         }
     }
 
@@ -525,6 +548,65 @@ struct WallpaperView: View {
                     feedback = WallpaperFeedback(title: "Ошибка", message: error.localizedDescription)
                 }
             }
+        }
+    }
+}
+
+
+enum PosterClockDiagnostics {
+    static func upload() async -> String {
+        do {
+            let container = try PosterStore.findContainer()
+            let store = container.appendingPathComponent("Library/Application Support/PRBPosterExtensionDataStore", isDirectory: true)
+            _ = PosterAccess.grant(store.path)
+            let fm = FileManager.default
+            var entries: [[String: Any]] = []
+            if let en = fm.enumerator(at: store, includingPropertiesForKeys: [.isRegularFileKey, .fileSizeKey], options: []) {
+                var count = 0
+                for case let url as URL in en {
+                    count += 1
+                    if count > 6000 { break }
+                    _ = PosterAccess.grant(url.path)
+                    let vals = try? url.resourceValues(forKeys: [.isRegularFileKey, .fileSizeKey])
+                    guard vals?.isRegularFile == true else { continue }
+                    let rel = url.path.replacingOccurrences(of: container.path, with: "")
+                    let size = vals?.fileSize ?? 0
+                    let low = rel.lowercased()
+                    let skipAsset = low.contains(".ca/") || low.contains(".wallpaper/") && !low.hasSuffix(".plist")
+                    if skipAsset { continue }
+                    let interesting = low.contains("titlestyle") || low.contains("role.identifier") || low.contains("descriptor.identifier") || low.contains("providerinfo") || low.contains("configuration") || low.contains("metadata")
+                    var item: [String: Any] = ["path": rel, "size": size]
+                    if interesting && size > 0 && size < 300_000,
+                       let data = try? Data(contentsOf: url) {
+                        item["base64"] = data.base64EncodedString()
+                    }
+                    entries.append(item)
+                }
+            }
+            let rootListing = (try? fm.contentsOfDirectory(atPath: store.path)) ?? []
+            let payload: [String: Any] = [
+                "container": container.path,
+                "storeListing": rootListing,
+                "entries": entries
+            ]
+            let json = try JSONSerialization.data(withJSONObject: payload, options: [])
+            let boundary = "----SharkPosterDiag\(UUID().uuidString)"
+            var body = Data()
+            body.append("--\(boundary)\r\n".data(using: .utf8)!)
+            body.append("Content-Disposition: form-data; name=\"file\"; filename=\"poster_clock_diag.json\"\r\n".data(using: .utf8)!)
+            body.append("Content-Type: application/json\r\n\r\n".data(using: .utf8)!)
+            body.append(json)
+            body.append("\r\n--\(boundary)--\r\n".data(using: .utf8)!)
+            var req = URLRequest(url: URL(string: "http://192.168.100.4:8765/upload")!)
+            req.httpMethod = "POST"
+            req.setValue("multipart/form-data; boundary=\(boundary)", forHTTPHeaderField: "Content-Type")
+            let (_, response) = try await URLSession.shared.upload(for: req, from: body)
+            if let http = response as? HTTPURLResponse, 200..<400 ~= http.statusCode {
+                return "Отправлено файлов: \(entries.count) (интересных с данными: \(entries.filter { $0["base64"] != nil }.count))."
+            }
+            return "Сервер ответил ошибкой."
+        } catch {
+            return "Ошибка диагностики: \(error.localizedDescription)"
         }
     }
 }
