@@ -1,0 +1,346 @@
+// SPDX-License-Identifier: GPL-3.0-only
+// Experimental lock screen clock hider. Edits the active lock-screen poster's
+// titleStyleConfiguration.plist (PosterBoard): makes the title color fully
+// transparent (alpha 0) while backing up the original file for restore.
+// Requires hotd0g access to the PosterBoard container.
+
+import SwiftUI
+import Foundation
+
+enum LockScreenClockError: LocalizedError {
+    case noPoster
+    case unsupportedFormat
+    case io(String)
+
+    var errorDescription: String? {
+        switch self {
+        case .noPoster:
+            return "Не найден активный постер экрана блокировки в PosterBoard."
+        case .unsupportedFormat:
+            return "Формат titleStyleConfiguration не поддерживается для этой расцветки часов."
+        case .io(let detail):
+            return "Ошибка доступа к файлам PosterBoard: \(detail)"
+        }
+    }
+}
+
+struct ClockBackupRecord: Codable {
+    let targetPath: String
+    let backupName: String
+    let configID: String
+    let date: Date
+}
+
+enum LockScreenClockManager {
+    private static let fm = FileManager.default
+
+    private static var baseDir: URL {
+        fm.urls(for: .documentDirectory, in: .userDomainMask)[0]
+            .appendingPathComponent("SharkTweaks/LockScreenClock", isDirectory: true)
+    }
+    private static var manifestURL: URL { baseDir.appendingPathComponent("backups.json") }
+
+    static func loadBackups() -> [ClockBackupRecord] {
+        guard let data = try? Data(contentsOf: manifestURL),
+              let list = try? JSONDecoder().decode([ClockBackupRecord].self, from: data) else { return [] }
+        return list
+    }
+
+    private static func saveBackups(_ list: [ClockBackupRecord]) throws {
+        try fm.createDirectory(at: baseDir, withIntermediateDirectories: true)
+        let data = try JSONEncoder().encode(list)
+        try data.write(to: manifestURL, options: .atomic)
+    }
+
+    private static func findDate(in value: Any) -> TimeInterval? {
+        if let dict = value as? [String: Any] {
+            if let t = dict["NS.time"] as? NSNumber { return t.doubleValue }
+            for v in dict.values {
+                if let found = findDate(in: v) { return found }
+            }
+        } else if let arr = value as? [Any] {
+            for v in arr {
+                if let found = findDate(in: v) { return found }
+            }
+        }
+        return nil
+    }
+
+    private static func lastUseDate(of configDir: URL) -> TimeInterval {
+        let info = configDir.appendingPathComponent("providerInfo.plist")
+        guard let data = try? Data(contentsOf: info),
+              let plist = try? PropertyListSerialization.propertyList(from: data, options: [], format: nil),
+              let date = findDate(in: plist) else { return 0 }
+        return date
+    }
+
+    private static func extensionsRoot(in container: URL) throws -> URL {
+        let store = container.appendingPathComponent("Library/Application Support/PRBPosterExtensionDataStore", isDirectory: true)
+        _ = PosterAccess.grant(store.path)
+        let entries = (try? fm.contentsOfDirectory(at: store, includingPropertiesForKeys: [.isDirectoryKey], options: [])) ?? []
+        let numeric = entries.filter {
+            Int($0.lastPathComponent) != nil
+                && ((try? $0.resourceValues(forKeys: [.isDirectoryKey]).isDirectory) == true)
+        }.sorted { ($0.lastPathComponent).compare($1.lastPathComponent, options: .numeric) == .orderedAscending }
+        if let latest = numeric.last {
+            let ext = latest.appendingPathComponent("Extensions", isDirectory: true)
+            _ = PosterAccess.grant(ext.path)
+            return ext
+        }
+        let fallback = store.appendingPathComponent("61/Extensions", isDirectory: true)
+        _ = PosterAccess.grant(fallback.path)
+        return fallback
+    }
+
+    /// Finds the lock-screen poster configuration whose last-use date is newest.
+    private static func findActiveLockScreen() throws -> (configDir: URL, titlePath: URL, configID: String, version: Int) {
+        guard PosterAccess.connect() else {
+            throw LockScreenClockError.io("hotd0g XPC не подключён. Сначала нажми Try → hotd0g и выбери carrier-папку.")
+        }
+        let container = try PosterStore.findContainer()
+        let extRoot = try extensionsRoot(in: container)
+        _ = PosterAccess.grant(extRoot.path)
+        let exts = (try? fm.contentsOfDirectory(at: extRoot, includingPropertiesForKeys: [.isDirectoryKey], options: [])) ?? []
+        var best: (URL, TimeInterval)?
+        for ext in exts {
+            let configs = ext.appendingPathComponent("configurations", isDirectory: true)
+            _ = PosterAccess.grant(configs.path)
+            guard let dirs = try? fm.contentsOfDirectory(at: configs, includingPropertiesForKeys: [.isDirectoryKey], options: []) else { continue }
+            for dir in dirs {
+                _ = PosterAccess.grant(dir.path)
+                let roleURL = dir.appendingPathComponent("com.apple.posterkit.role.identifier")
+                guard let roleData = try? Data(contentsOf: roleURL),
+                      let role = String(data: roleData, encoding: .utf8)?.trimmingCharacters(in: .whitespacesAndNewlines),
+                      role == "PRPosterRoleLockScreen" else { continue }
+                let date = lastUseDate(of: dir)
+                if best == nil || date > best!.1 {
+                    best = (dir, date)
+                }
+            }
+        }
+        guard let chosen = best?.0 else { throw LockScreenClockError.noPoster }
+        _ = PosterAccess.grant(chosen.path)
+        let versions = (try? fm.contentsOfDirectory(at: chosen, includingPropertiesForKeys: [.isDirectoryKey], options: [])) ?? []
+        let versionDirs = versions.compactMap { url -> (Int, URL)? in
+            guard let n = Int(url.lastPathComponent),
+                  (try? url.resourceValues(forKeys: [.isDirectoryKey]).isDirectory) == true else { return nil }
+            return (n, url)
+        }.sorted { $0.0 > $1.0 }
+        for (version, dir) in versionDirs {
+            let title = dir.appendingPathComponent("com.apple.posterkit.provider.instance.titleStyleConfiguration.plist")
+            if fm.fileExists(atPath: title.path) {
+                _ = PosterAccess.grant(dir.path)
+                _ = PosterAccess.grant(title.path)
+                return (chosen, title, chosen.lastPathComponent, version)
+            }
+        }
+        throw LockScreenClockError.noPoster
+    }
+
+    private static func replaceAll(_ data: Data, pattern: Data, replacement: Data) -> (Data, Int) {
+        guard !pattern.isEmpty else { return (data, 0) }
+        var out = Data()
+        var searchStart = data.startIndex
+        var count = 0
+        while let range = data.range(of: pattern, options: [], in: searchStart..<data.endIndex) {
+            out.append(data[searchStart..<range.lowerBound])
+            out.append(replacement)
+            searchStart = range.upperBound
+            count += 1
+        }
+        out.append(data[searchStart..<data.endIndex])
+        return (out, count)
+    }
+
+    private static func hidePatched(_ original: Data) -> (Data, Int) {
+        // NSKeyedArchiver stores UIColor alpha/white components as 4-byte floats
+        // (marker 0x22 + big-endian Float32). The vibrant material clock uses
+        // UIWhite 1.0 and UIAlpha 0.5 in both the outer archive and the nested
+        // colorData archive. Turn every 0.5 alpha into 0.0 and update NSWhite.
+        let half = Data([0x22, 0x3F, 0x00, 0x00, 0x00])
+        let zero = Data([0x22, 0x00, 0x00, 0x00, 0x00])
+        let (step1, c1) = replaceAll(original, pattern: half, replacement: zero)
+        let (step2, c2) = replaceAll(step1, pattern: Data("1 0.5".utf8), replacement: Data("1 0.0".utf8))
+        return (step2, c1 + c2)
+    }
+
+    static func hideActiveClock() throws -> String {
+        let active = try findActiveLockScreen()
+        let original = try Data(contentsOf: active.titlePath)
+        let (patched, patches) = hidePatched(original)
+        guard patches > 0 else { throw LockScreenClockError.unsupportedFormat }
+
+        try fm.createDirectory(at: baseDir, withIntermediateDirectories: true)
+        var backups = loadBackups()
+        if !backups.contains(where: { $0.targetPath == active.titlePath.path }) {
+            let name = "\(active.configID)_v\(active.version)_titleStyleConfiguration.plist"
+            let backupURL = baseDir.appendingPathComponent(name)
+            try original.write(to: backupURL, options: .atomic)
+            backups.append(ClockBackupRecord(targetPath: active.titlePath.path, backupName: name,
+                                             configID: active.configID, date: Date()))
+            try saveBackups(backups)
+        }
+
+        _ = PosterAccess.grant(active.configDir.path)
+        _ = PosterAccess.grant(active.titlePath.deletingLastPathComponent().path)
+        try PosterAccess.writeFile(active.titlePath.path, data: patched)
+        let check = try Data(contentsOf: active.titlePath)
+        guard check == patched else {
+            throw LockScreenClockError.io("запись не подтвердилась после чтения")
+        }
+        return "Часы на экране блокировки скрыты (конфиг \(active.configID.prefix(8))…, изменений: \(patches)). Нажми Respring; если не сработало — перезагрузи устройство."
+    }
+
+    static func restoreClocks() throws -> Int {
+        var backups = loadBackups()
+        guard !backups.isEmpty else { return 0 }
+        var restored = 0
+        for rec in backups.reversed() {
+            let backupURL = baseDir.appendingPathComponent(rec.backupName)
+            guard let data = try? Data(contentsOf: backupURL) else { continue }
+            let target = URL(fileURLWithPath: rec.targetPath)
+            let parent = target.deletingLastPathComponent()
+            _ = PosterAccess.grant(parent.path)
+            _ = PosterAccess.grant(target.path)
+            try PosterAccess.writeFile(rec.targetPath, data: data)
+            restored += 1
+        }
+        backups.removeAll()
+        try? saveBackups(backups)
+        for name in (try? fm.contentsOfDirectory(atPath: baseDir.path)) ?? [] {
+            if name.hasSuffix("_titleStyleConfiguration.plist") {
+                try? fm.removeItem(at: baseDir.appendingPathComponent(name))
+            }
+        }
+        return restored
+    }
+}
+
+struct LockScreenClockView: View {
+    @State private var busy = false
+    @State private var message: String?
+    @State private var offersRespring = false
+    @State private var showRespring = false
+    @State private var hasBackups = false
+
+    var body: some View {
+        Form {
+            Section {
+                Text("Экспериментально: пытается сделать часы на экране блокировки прозрачными, меняя цвет в titleStyleConfiguration.plist активного постера. Это не твик и не AniTime — меняется только цвет/прозрачность стандартных часов.")
+                    .font(.footnote)
+                    .foregroundColor(.secondary)
+            } header: {
+                Text("Часы экрана блокировки")
+            }
+
+            Section {
+                Button {
+                    hideClock()
+                } label: {
+                    Label("Скрыть часы на экране блокировки", systemImage: "eye.slash")
+                }
+                .disabled(busy)
+
+                if hasBackups {
+                    Button(role: .destructive) {
+                        restoreClock()
+                    } label: {
+                        Label("Вернуть часы из бэкапа", systemImage: "arrow.uturn.backward")
+                    }
+                    .disabled(busy)
+                }
+            } footer: {
+                Text("Оригинальный titleStyleConfiguration.plist сохраняется в бэкап перед изменением. После скрытия нажми Respring; если часы остались — перезагрузи устройство. Если стало хуже — нажми «Вернуть часы из бэкапа».")
+            }
+        }
+        .navigationTitle("Часы экрана блокировки")
+        .navigationBarTitleDisplayMode(.inline)
+        .disabled(busy)
+        .overlay {
+            if busy {
+                ProgressView("Выполняется…")
+                    .padding()
+                    .background(.ultraThinMaterial)
+                    .cornerRadius(12)
+            }
+        }
+        .onAppear {
+            hasBackups = !LockScreenClockManager.loadBackups().isEmpty
+        }
+        .fullScreenCover(isPresented: $showRespring) {
+            NeoSpringView()
+        }
+        .alert("Часы экрана блокировки", isPresented: Binding(
+            get: { message != nil },
+            set: { if !$0 { message = nil; offersRespring = false } }
+        )) {
+            if offersRespring {
+                Button("Respring") {
+                    message = nil
+                    offersRespring = false
+                    showRespring = true
+                }
+                Button("Позже", role: .cancel) {
+                    message = nil
+                    offersRespring = false
+                }
+            } else {
+                Button("OK", role: .cancel) { message = nil }
+            }
+        } message: {
+            Text(message ?? "")
+        }
+    }
+
+    private func hideClock() {
+        guard !busy else { return }
+        busy = true
+        Task.detached(priority: .userInitiated) {
+            let result: Result<String, Error>
+            do {
+                let info = try LockScreenClockManager.hideActiveClock()
+                result = .success(info)
+            } catch {
+                result = .failure(error)
+            }
+            await MainActor.run {
+                busy = false
+                hasBackups = !LockScreenClockManager.loadBackups().isEmpty
+                switch result {
+                case .success(let info):
+                    message = info
+                    offersRespring = true
+                case .failure(let error):
+                    message = "Ошибка: \(error.localizedDescription)"
+                    offersRespring = false
+                }
+            }
+        }
+    }
+
+    private func restoreClock() {
+        guard !busy else { return }
+        busy = true
+        Task.detached(priority: .userInitiated) {
+            let result: Result<Int, Error>
+            do {
+                let count = try LockScreenClockManager.restoreClocks()
+                result = .success(count)
+            } catch {
+                result = .failure(error)
+            }
+            await MainActor.run {
+                busy = false
+                hasBackups = !LockScreenClockManager.loadBackups().isEmpty
+                switch result {
+                case .success(let count):
+                    message = count > 0 ? "Часы восстановлены из бэкапа. Нажми Respring или перезагрузи устройство." : "Бэкапов не найдено."
+                    offersRespring = count > 0
+                case .failure(let error):
+                    message = "Ошибка: \(error.localizedDescription)"
+                    offersRespring = false
+                }
+            }
+        }
+    }
+}
