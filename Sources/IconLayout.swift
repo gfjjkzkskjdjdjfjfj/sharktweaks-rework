@@ -40,6 +40,9 @@ enum IconLayout {
         }
 
         guard let hideOriginal else {
+            if restored {
+                renameFixedLocation(&layout, from: clip, to: bundle)
+            }
             // Restore: the original is coming back to the Home Screen, so it must
             // no longer be ignored — otherwise SpringBoard keeps it App-Library-only.
             setIgnored(&layout, bundle: bundle, add: false)
@@ -47,6 +50,7 @@ enum IconLayout {
         }
         if hideOriginal && hasOriginal {
             edit(&layout) { $0 == bundle ? clip : $0 }
+            renameFixedLocation(&layout, from: bundle, to: clip)
             // Removing the original from iconLists is not enough: SpringBoard
             // re-adds any installed app that is not in `ignored`, which is why
             // the original kept reappearing next to the custom icon. Mark it
@@ -66,6 +70,27 @@ enum IconLayout {
         }
         setIgnored(&layout, bundle: bundle, add: hideOriginal)
         return hideOriginal && keptClip && wasReplaced
+    }
+
+    /// SpringBoard stores free-form Home Screen slots in
+    /// `listMetadata[<pageID>].fixedLocations[<iconID>] = cellIndex`.
+    /// When a bundle ID is swapped for a WebClip UUID (or back), the key must be
+    /// renamed too — otherwise SpringBoard auto-packs the new WebClips at the top
+    /// and ignores the original gaps / widget offset.
+    static func renameFixedLocation(_ layout: inout Layout, from: String, to: String?) {
+        guard var metadata = layout["listMetadata"] as? [String: Any] else { return }
+        var changed = false
+        for (pageID, value) in metadata {
+            guard var page = value as? [String: Any],
+                  var fixed = page["fixedLocations"] as? [String: Any],
+                  let location = fixed[from] else { continue }
+            fixed.removeValue(forKey: from)
+            if let to { fixed[to] = location }
+            page["fixedLocations"] = fixed
+            metadata[pageID] = page
+            changed = true
+        }
+        if changed { layout["listMetadata"] = metadata }
     }
 
     /// Adds or removes a bundle identifier from the Home-Screen `ignored` list.
