@@ -68,6 +68,7 @@ enum LockScreenClockManager {
 
     private static func lastUseDate(of configDir: URL) -> TimeInterval {
         let info = configDir.appendingPathComponent("providerInfo.plist")
+        _ = PosterAccess.grant(info.path)
         guard let data = try? Data(contentsOf: info),
               let plist = try? PropertyListSerialization.propertyList(from: data, options: [], format: nil),
               let date = findDate(in: plist) else { return 0 }
@@ -103,12 +104,14 @@ enum LockScreenClockManager {
         let exts = (try? fm.contentsOfDirectory(at: extRoot, includingPropertiesForKeys: [.isDirectoryKey], options: [])) ?? []
         var best: (URL, TimeInterval)?
         for ext in exts {
+            _ = PosterAccess.grant(ext.path)
             let configs = ext.appendingPathComponent("configurations", isDirectory: true)
             _ = PosterAccess.grant(configs.path)
             guard let dirs = try? fm.contentsOfDirectory(at: configs, includingPropertiesForKeys: [.isDirectoryKey], options: []) else { continue }
             for dir in dirs {
                 _ = PosterAccess.grant(dir.path)
                 let roleURL = dir.appendingPathComponent("com.apple.posterkit.role.identifier")
+                _ = PosterAccess.grant(roleURL.path)
                 guard let roleData = try? Data(contentsOf: roleURL),
                       let role = String(data: roleData, encoding: .utf8)?.trimmingCharacters(in: .whitespacesAndNewlines),
                       role == "PRPosterRoleLockScreen" else { continue }
