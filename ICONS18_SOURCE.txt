@@ -1,8 +1,10 @@
 iOS 18 stock app icon pack bundled in Sources/Icons18.
 
-Source: https://github.com/catwithabaloon/iOS-18-icon-pack
-- Pack (beta) "IOS.18.Icons.Light.zip" (icons extracted from an iOS 18 device)
-- Pack 2.0 for a few additional stock icons (Books, Calendar, Contacts, Measure, News, Voice Memos)
+Source: https://github.com/catwithabaloon/iOS-18-icon-pack/releases/tag/2.0
+File: iOS.18.App.Icons.by.catwithabaloon.zip
+- light_*.png = pack items 1..68 (light variant)
+- dark_*.png  = pack items 69..136 (dark variant, same order: n+68)
+Resized 60 -> 256 px (Lanczos).
 
 License: GNU GPL v3.0 (same as SharkTweaksRework).
 All app icons and artwork are trademarks/copyright of Apple Inc.; included only
