@@ -1,10 +1,12 @@
 iOS 18 stock app icon pack bundled in Sources/Icons18.
 
-Source: https://github.com/catwithabaloon/iOS-18-icon-pack/releases/tag/2.0
-File: iOS.18.App.Icons.by.catwithabaloon.zip
-- light_*.png = pack items 1..68 (light variant)
-- dark_*.png  = pack items 69..136 (dark variant, same order: n+68)
-Resized 60 -> 256 px (Lanczos).
+Source: https://github.com/catwithabaloon/iOS-18-icon-pack
+- dark_*.png: Pack 2.0, items 69..136 mapped by the dark list
+  (Phone/Passwords are swapped in the dark set: 106 Phone, 107 Passwords).
+- light_*.png: old Pack beta high-res icons wherever they existed (1024 px),
+  remaining icons from Pack 2.0 items 1..68 (upscaled 60 -> 256 px).
+- Four beta-only apps (Apple Configurator, iTunes Store, Invites, Shortcuts)
+  use the beta icon for both variants because Pack 2.0 has no dark version.
 
 License: GNU GPL v3.0 (same as SharkTweaksRework).
 All app icons and artwork are trademarks/copyright of Apple Inc.; included only

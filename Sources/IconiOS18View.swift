@@ -88,6 +88,10 @@ enum Icon18Pack {
         .init(bundleID: "com.apple.Battery", title: "Аккумулятор"),
         .init(bundleID: "com.apple.ScreenTime", title: "Экранное время"),
         .init(bundleID: "com.apple.Noise", title: "Шум"),
+        .init(bundleID: "com.apple.ios.configurator", title: "Apple Configurator"),
+        .init(bundleID: "com.apple.MobileStore", title: "iTunes Store"),
+        .init(bundleID: "com.apple.rsvp", title: "Приглашения"),
+        .init(bundleID: "com.apple.shortcuts", title: "Команды")
     ]
 
     static let bundleIDs: Set<String> = Set(entries.map(\.bundleID))
