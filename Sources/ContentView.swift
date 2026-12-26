@@ -87,11 +87,6 @@ struct ContentView: View {
                         Label("Разрешение", systemImage: "rectangle.expand.vertical")
                     }
                     NavigationLink {
-                        LockScreenClockView()
-                    } label: {
-                        Label("Часы экрана блокировки", systemImage: "clock")
-                    }
-                    NavigationLink {
                         WallpaperView()
                     } label: {
                         Label("Анимированные обои", systemImage: "photo.on.rectangle.angled")

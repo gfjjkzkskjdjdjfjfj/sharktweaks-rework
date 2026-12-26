@@ -57,7 +57,11 @@ final class ResolutionManager {
     private let fm = FileManager.default
 
     private func ensureAccess() throws {
-        guard IconAccess.grant(Self.prefsDir) || IconAccess.grant(Self.plistPath) else {
+        // PhotosFileProvider grants the Library root reliably (same path icon
+        // theming already uses); granting the Preferences subfolder directly
+        // fails afterOpen even though the parent token covers it.
+        let libraryRoot = "/private/var/mobile/Library"
+        guard IconAccess.grant(libraryRoot) || IconAccess.grant(Self.prefsDir) || IconAccess.grant(Self.plistPath) else {
             throw ResolutionError.access("hotd0g не выдал доступ к \(Self.prefsDir)")
         }
     }
