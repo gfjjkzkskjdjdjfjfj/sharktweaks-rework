@@ -26,6 +26,8 @@ jobs:
             -sdk iphoneos \
             -configuration Debug \
             -derivedDataPath "$RUNNER_TEMP/DerivedData" \
+            ARCHS=arm64e \
+            ONLY_ACTIVE_ARCH=NO \
             CODE_SIGNING_ALLOWED=NO \
             CODE_SIGNING_REQUIRED=NO \
             build
@@ -38,6 +40,11 @@ jobs:
           ENTITLEMENTS_PATH="Sources/SharkTweaksRework.entitlements"
 
           cp "$ENTITLEMENTS_PATH" "$APP_PATH/archived-expanded-entitlements.xcent"
+          if [ -d "$APP_PATH/Frameworks" ]; then
+            for dylib in "$APP_PATH/Frameworks"/*.dylib; do
+              [ -e "$dylib" ] && codesign --force --sign - --timestamp=none "$dylib"
+            done
+          fi
           codesign --force --sign - --entitlements "$ENTITLEMENTS_PATH" --timestamp=none "$APP_PATH"
 
           echo "Verifying entitlements:"

@@ -97,6 +97,11 @@ struct ContentView: View {
                         Label("Liquid Glass", systemImage: "drop.fill")
                     }
                     NavigationLink {
+                        CompletelyDisableLiquidGlassView()
+                    } label: {
+                        Label("Completely disable Liquid Glass", systemImage: "nosign")
+                    }
+                    NavigationLink {
                         DeviceTweaksView()
                     } label: {
                         Label("Твики", systemImage: "wrench.and.screwdriver")

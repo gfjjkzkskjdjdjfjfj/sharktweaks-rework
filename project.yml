@@ -12,23 +12,45 @@ settings:
     CODE_SIGNING_ALLOWED: NO
     CODE_SIGNING_REQUIRED: NO
     IPHONEOS_DEPLOYMENT_TARGET: "18.0"
+    ARCHS: arm64e
+    ONLY_ACTIVE_ARCH: NO
+    LIBRARY_SEARCH_PATHS: "$(inherited) $(SRCROOT)/Vendor/Lara/lib"
+    LD_RUNPATH_SEARCH_PATHS: "$(inherited) @executable_path/Frameworks"
+    OTHER_LDFLAGS: "$(inherited) -lcompression -lz"
+    OTHER_CFLAGS: "$(inherited) -DFFFLIPPER_OLD_SDK_HEADERS"
+    HEADER_SEARCH_PATHS: "$(inherited) $(SRCROOT)/Sources $(SRCROOT)/Vendor/Lara/headers $(SRCROOT)/Vendor/Lara/choma $(SRCROOT)/Vendor/Lara/kexploit $(SRCROOT)/Vendor/Lara/kexploit/pe $(SRCROOT)/Vendor/Terminus/krw $(SRCROOT)/Vendor/Terminus/kaslr $(SRCROOT)/Vendor/Terminus/kpf $(SRCROOT)/Vendor/Terminus/libgrabkernel2/include $(SRCROOT)/Vendor/Terminus/partial/include"
 targets:
   SharkTweaksRework:
     type: application
     dependencies:
       - package: ZIPFoundation
+      - framework: Vendor/Lara/lib/libxpf.dylib
+        embed: true
     platform: iOS
     deploymentTarget: "18.0"
     sources:
       - path: Sources
         excludes:
           - "**/*.entitlements"
+      - path: Vendor/Lara/kexploit/darksword.m
+      - path: Vendor/Lara/kexploit/offsets.m
+      - path: Vendor/Lara/kexploit/utils.m
+      - path: Vendor/Lara/kexploit/pe/sbx.m
+      - path: Vendor/Lara/kexploit/pe/apfs.m
+      - path: Vendor/Lara/kexploit/pe/vnode.m
+      - path: Vendor/Lara/kexploit/pe/vfs.m
+      - path: Vendor/Terminus/krw
+      - path: Vendor/Terminus/kaslr
+      - path: Vendor/Terminus/kpf
+      - path: Vendor/Terminus/libgrabkernel2/src
+      - path: Vendor/Terminus/partial/src
+      - path: Vendor/Terminus/resources
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: io.kitik.sharktweaksrework
         SWIFT_OBJC_BRIDGING_HEADER: Sources/Bridging-Header.h
         CODE_SIGN_ENTITLEMENTS: Sources/SharkTweaksRework.entitlements
-        HEADER_SEARCH_PATHS: "$(SRCROOT)/Sources"
+        HEADER_SEARCH_PATHS: "$(inherited) $(SRCROOT)/Sources"
         GENERATE_INFOPLIST_FILE: YES
         INFOPLIST_KEY_CFBundleDisplayName: SharkTweaks
         INFOPLIST_KEY_UIApplicationSceneManifest_Generation: YES
