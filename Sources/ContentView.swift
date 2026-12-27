@@ -11,6 +11,9 @@ struct ContentView: View {
     @State private var showCarrierPicker = false
     @State private var carrierReady = false
 
+    @State private var showDisableGlassWarning = false
+    @State private var openDisableGlassScreen = false
+
     private var isBusy: Bool { isRunning }
 
     private let systemTweaksDomains: Set<PlistDomain> = [
@@ -96,10 +99,25 @@ struct ContentView: View {
                     } label: {
                         Label("Liquid Glass", systemImage: "drop.fill")
                     }
-                    NavigationLink {
-                        CompletelyDisableLiquidGlassView()
+                    Button {
+                        showDisableGlassWarning = true
                     } label: {
-                        Label("Completely disable Liquid Glass", systemImage: "nosign")
+                        HStack {
+                            Label("Completely disable Liquid Glass", systemImage: "nosign")
+                                .foregroundColor(.primary)
+                            Spacer()
+                            Image(systemName: "chevron.right")
+                                .font(.footnote.weight(.semibold))
+                                .foregroundColor(.secondary)
+                        }
+                    }
+                    .alert("Completely disable Liquid Glass", isPresented: $showDisableGlassWarning) {
+                        Button("Отмена", role: .cancel) {}
+                        Button("Продолжить") {
+                            openDisableGlassScreen = true
+                        }
+                    } message: {
+                        Text("После применения визуально сломаются клавиатура, раскраска иконок, шторка (Пункт управления и уведомления) и некоторые другие элементы интерфейса. Функционально всё продолжит работать — пользоваться в целом можно, но выглядеть будет сломанно. После применения понадобится полная перезагрузка (не Respring).")
                     }
                     NavigationLink {
                         DeviceTweaksView()
@@ -134,6 +152,9 @@ struct ContentView: View {
             }
             .navigationTitle("SharkTweaks")
             .navigationBarTitleDisplayMode(.inline)
+            .navigationDestination(isPresented: $openDisableGlassScreen) {
+                CompletelyDisableLiquidGlassView()
+            }
             .onAppear {
                 carrierReady = hd_has_carrier()
             }
