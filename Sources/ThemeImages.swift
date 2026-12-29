@@ -117,7 +117,11 @@ enum ThemeImages {
             guard ["png", "jpg", "jpeg"].contains(file.pathExtension.lowercased()) else { continue }
             let stem = (file.deletingPathExtension as NSString).lastPathComponent
             guard let digit = digitIndex(stem) else { continue }
-            guard images[digit] == nil else { throw DesignError.theme }
+            // Keep the first image for each digit.
+// AniPasscode places the canonical ru-N---white-bold.png first.
+if images[digit] != nil {
+    continue
+}
             guard entry.uncompressedSize <= UInt64(min(remaining, 4 * mb)) else { throw DesignError.size }
             var data = Data()
             let checksum = try zip.extract(entry) { chunk in
