@@ -265,11 +265,51 @@ enum PosterStore {
         }
         let dest = fm.temporaryDirectory.appendingPathComponent("Poster-\(UUID().uuidString)")
         try fm.createDirectory(at: dest, withIntermediateDirectories: true)
-        do { try fm.unzipItem(at: url, to: dest) }
-        catch {
-            try? fm.removeItem(at: dest)
-            throw PosterError.invalidArchive(url, String(describing: error))
+        do {
+    try fm.unzipItem(at: url, to: dest)
+
+    // ZIP may contain directories with permissions 0600.
+    // Restore directory traversal permissions after extraction.
+    if let enumerator = fm.enumerator(
+        at: dest,
+        includingPropertiesForKeys: [.isDirectoryKey, .isSymbolicLinkKey],
+        options: []
+    ) {
+        for case let item as URL in enumerator {
+            let values = try item.resourceValues(
+                forKeys: [.isDirectoryKey, .isSymbolicLinkKey]
+            )
+
+            guard values.isDirectory == true,
+                  values.isSymbolicLink != true else {
+                continue
+            }
+
+            guard chmod(item.path, 0o755) == 0 else {
+                throw NSError(
+                    domain: NSPOSIXErrorDomain,
+                    code: Int(errno),
+                    userInfo: [
+                        NSFilePathErrorKey: item.path,
+                        NSLocalizedDescriptionKey:
+                            "Не удалось исправить права каталога"
+                    ]
+                )
+            }
         }
+    }
+
+    guard chmod(dest.path, 0o755) == 0 else {
+        throw NSError(
+            domain: NSPOSIXErrorDomain,
+            code: Int(errno),
+            userInfo: [NSFilePathErrorKey: dest.path]
+        )
+    }
+} catch {
+    try? fm.removeItem(at: dest)
+    throw PosterError.invalidArchive(url, String(describing: error))
+}
         let removed = purgeJunk(in: dest)
         log("unpacked \(url.lastPathComponent) (\(data.count) bytes)"
             + (removed > 0 ? ", removed \(removed) junk file(s)" : ""))
